@@ -1,0 +1,115 @@
+{
+  "name": "Publish Content Flow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "publish",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [200, 300],
+      "webhookId": "publish-content-webhook-1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.body.post_id ? true : false }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "validate-payload",
+      "name": "Validate Payload",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [400, 300]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "body.platforms",
+        "options": {}
+      },
+      "id": "split-platforms",
+      "name": "Split Platforms",
+      "type": "n8n-nodes-base.itemLists",
+      "typeVersion": 1,
+      "position": [600, 280]
+    },
+    {
+      "parameters": {
+        "dataType": "string",
+        "value1": "={{ $json.body.platforms }}",
+        "rules": {
+          "rules": [
+            { "value2": "instagram", "output": 0 },
+            { "value2": "twitter", "output": 1 },
+            { "value2": "linkedin", "output": 2 },
+            { "value2": "tiktok", "output": 3 }
+          ]
+        }
+      },
+      "id": "platform-switch",
+      "name": "Switch Platform",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [800, 280]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:9000/api/v1/webhooks/publish-result",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "post_id", "value": "={{ $('Webhook').item.json.body.post_id }}" },
+            { "name": "platform", "value": "={{ $('Switch Platform').item.json.body.platforms }}" },
+            { "name": "status", "value": "success" },
+            { "name": "post_url", "value": "https://example.com/mock-post" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "notify-backend",
+      "name": "Notify Backend (Simulate API Success)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [1100, 280]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [ { "node": "Validate Payload", "type": "main", "index": 0 } ]
+      ]
+    },
+    "Validate Payload": {
+      "main": [
+        [ { "node": "Split Platforms", "type": "main", "index": 0 } ]
+      ]
+    },
+    "Split Platforms": {
+      "main": [
+        [ { "node": "Switch Platform", "type": "main", "index": 0 } ]
+      ]
+    },
+    "Switch Platform": {
+      "main": [
+        [ { "node": "Notify Backend (Simulate API Success)", "type": "main", "index": 0 } ],
+        [ { "node": "Notify Backend (Simulate API Success)", "type": "main", "index": 0 } ],
+        [ { "node": "Notify Backend (Simulate API Success)", "type": "main", "index": 0 } ],
+        [ { "node": "Notify Backend (Simulate API Success)", "type": "main", "index": 0 } ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
