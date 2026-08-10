@@ -1,11 +1,11 @@
 import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Upload, 
-  FileImage, 
-  FileVideo, 
-  Hash, 
-  ChevronRight, 
+import {
+  Upload,
+  FileImage,
+  FileVideo,
+  Hash,
+  ChevronRight,
   Sparkles,
   Instagram,
   Twitter,
@@ -13,15 +13,17 @@ import {
   Video,
   Clock,
   Edit,
-  Calendar
+  Calendar,
+  AlertTriangle
 } from 'lucide-react';
 
-export default function UploadScreen({ onProcessPost, token }) {
+export default function UploadScreen({ onProcessPost, token, onSessionExpired }) {
   const [caption, setCaption] = useState('');
   const [hashtags, setHashtags] = useState('');
   const [selectedPlatforms, setSelectedPlatforms] = useState([]);
   const [dragActive, setDragActive] = useState(false);
   const [file, setFile] = useState(null);
+  const [error, setError] = useState('');
   
   // New features: Generation Mode and Custom Scheduling
   const [genMode, setGenMode] = useState('ai'); // 'ai' or 'manual'
@@ -99,6 +101,7 @@ export default function UploadScreen({ onProcessPost, token }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError('');
     if (selectedPlatforms.length === 0) {
       alert('Please select at least one platform.');
       return;
@@ -149,14 +152,31 @@ export default function UploadScreen({ onProcessPost, token }) {
         body: JSON.stringify(payload)
       });
 
-      if (response.ok) {
-        setLoadingStep(3); // Analyzing audience peak times...
-        const postResult = await response.json();
-        
-        let aiGeneratedContent = {};
-        
-        if (genMode === 'ai') {
-          // Trigger AI Generation
+      if (response.status === 401) {
+        setLoading(false);
+        onSessionExpired();
+        return;
+      }
+
+      if (!response.ok) {
+        let detail = `Server error (${response.status})`;
+        try {
+          const body = await response.json();
+          detail = body.detail || detail;
+        } catch {
+          // response wasn't JSON, keep the generic detail
+        }
+        throw new Error(detail);
+      }
+
+      setLoadingStep(3); // Analyzing audience peak times...
+      const postResult = await response.json();
+
+      let aiGeneratedContent = {};
+
+      if (genMode === 'ai') {
+        // Trigger AI Generation
+        try {
           const genResponse = await fetch(`http://localhost:9000/api/v1/posts/${postResult.id}/generate`, {
             method: "POST",
             headers: {
@@ -171,51 +191,39 @@ export default function UploadScreen({ onProcessPost, token }) {
               tone: payload.tone
             })
           });
-          
+
           if (genResponse.ok) {
             const genResult = await genResponse.json();
             aiGeneratedContent = genResult.captions || {};
             // You can also use genResult.recommended_times here if desired
+          } else {
+            console.error("AI generation failed with status", genResponse.status);
           }
+        } catch (genErr) {
+          console.error("AI generation request failed", genErr);
         }
-
-        onProcessPost({
-          postId: postResult.id,
-          caption: postResult.original_caption,
-          hashtags: postResult.media_tags ? JSON.parse(postResult.media_tags).join(', ') : hashtags,
-          platforms: selectedPlatforms,
-          fileName: file ? file.name : 'Sample Media File',
-          fileType: postResult.media_type,
-          fileUrl: file ? URL.createObjectURL(file) : null,
-          genMode,
-          scheduleTime: formattedTime,
-          aiGeneratedContent: aiGeneratedContent 
-        });
-      } else {
-        throw new Error("Backend response error code " + response.status);
       }
-    } catch (err) {
-      console.error("Backend API request failed:", err);
-      // Run local simulated progress bars
-      await new Promise(resolve => setTimeout(resolve, 600));
-      setLoadingStep(2);
-      await new Promise(resolve => setTimeout(resolve, 600));
-      setLoadingStep(4);
 
       onProcessPost({
-        caption,
-        hashtags,
+        postId: postResult.id,
+        caption: postResult.original_caption,
+        hashtags: postResult.media_tags ? JSON.parse(postResult.media_tags).join(', ') : hashtags,
         platforms: selectedPlatforms,
         fileName: file ? file.name : 'Sample Media File',
-        fileType: file ? (file.type.startsWith('video/') ? 'video' : 'image') : 'text',
+        fileType: postResult.media_type,
         fileUrl: file ? URL.createObjectURL(file) : null,
         genMode,
-        scheduleTime: formattedTime
+        scheduleTime: formattedTime,
+        aiGeneratedContent: aiGeneratedContent
       });
-    }
 
-    setLoading(false);
-    navigate('/dashboard/preview');
+      setLoading(false);
+      navigate('/dashboard/preview');
+    } catch (err) {
+      console.error("Backend API request failed:", err);
+      setLoading(false);
+      setError(err.message || 'Failed to create the post. Please try again.');
+    }
   };
 
   return (
@@ -224,6 +232,13 @@ export default function UploadScreen({ onProcessPost, token }) {
         <h2 className="text-3xl font-extrabold text-white tracking-tight">Create & Publish</h2>
         <p className="text-slate-400 mt-1">Upload your media, choose your writing method, and schedule the delivery time.</p>
       </div>
+
+      {error && (
+        <div className="mb-6 p-4 bg-rose-950/30 border border-rose-800/50 text-rose-200 text-sm rounded-lg flex items-start space-x-2.5">
+          <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-rose-400" />
+          <span>{error}</span>
+        </div>
+      )}
 
       {loading ? (
         <div className="bg-slate-900/80 border border-slate-800 p-12 rounded-2xl flex flex-col items-center justify-center text-center backdrop-blur-xl h-[450px]">

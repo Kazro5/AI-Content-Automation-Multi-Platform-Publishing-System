@@ -12,6 +12,13 @@ from app.core.security import get_current_user
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
 
 
+@router.get("/collect")
+def get_published_posts_for_analytics(db: Session = Depends(get_db)):
+    """Fetch published posts for n8n analytics collector cron worker."""
+    posts = db.query(PublishedPost).filter(PublishedPost.status == "success").all()
+    return [{"id": p.id} for p in posts]
+
+
 @router.get("/", response_model=List[AnalyticsResponse])
 def get_user_analytics(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """Get analytics for all published posts of the current user."""

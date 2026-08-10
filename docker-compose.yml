@@ -25,9 +25,6 @@ services:
     container_name: ai_content_n8n
     restart: unless-stopped
     environment:
-      - N8N_BASIC_AUTH_ACTIVE=true
-      - N8N_BASIC_AUTH_USER=admin
-      - N8N_BASIC_AUTH_PASSWORD=admin123
       - WEBHOOK_URL=http://localhost:5678/
       - N8N_HOST=0.0.0.0
       - N8N_PORT=5678
@@ -48,6 +45,8 @@ services:
       dockerfile: Dockerfile
     container_name: ai_content_backend
     restart: unless-stopped
+    volumes:
+      - ./backend:/app
     environment:
       - DATABASE_URL=postgresql://postgres:postgres_secret_2024@postgres:5432/ai_content_db
       - JWT_SECRET_KEY=super-secret-jwt-key-change-in-production-2024
@@ -58,7 +57,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    command: python -m uvicorn app.main:app --host 0.0.0.0 --port 9000
+    command: python -m uvicorn app.main:app --host 0.0.0.0 --port 9000 --reload
 
 volumes:
   postgres_data:

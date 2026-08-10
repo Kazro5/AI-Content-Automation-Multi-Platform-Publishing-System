@@ -11,6 +11,7 @@ from app.models.users import User
 from app.models.posts import Post
 from app.models.ai_generated_content import AIGeneratedContent
 from app.models.published_posts import PublishedPost
+from app.models.publishing_logs import PublishingLog
 from app.models.scheduled_posts import ScheduledPost
 from app.schemas.posts import (
     PostCreate,
@@ -20,6 +21,7 @@ from app.schemas.posts import (
     PostPublish,
     PostUpdate
 )
+from app.schemas.published_posts import PublishedPostDetail
 from app.core.security import get_current_user
 from app.core.config import settings
 from app.services.media_processor import MediaProcessor
@@ -35,6 +37,62 @@ def get_posts(db: Session = Depends(get_db), current_user: User = Depends(get_cu
     """Get all posts for the currently authenticated user."""
     posts = db.query(Post).filter(Post.user_id == current_user.id).all()
     return posts
+
+
+@router.get("/scheduled/due")
+def get_due_scheduled_posts(db: Session = Depends(get_db)):
+    """Fetch due scheduled posts for n8n cron worker."""
+    now = datetime.now(timezone.utc)
+    due_posts = (
+        db.query(ScheduledPost)
+        .filter(ScheduledPost.status == "pending", ScheduledPost.scheduled_time <= now)
+        .all()
+    )
+    results = []
+    for sp in due_posts:
+        sp.status = "processing"
+        results.append({
+            "id": sp.id,
+            "post_id": sp.post_id,
+            "platform": sp.platform
+        })
+    db.commit()
+    return results
+
+
+@router.get("/published", response_model=List[PublishedPostDetail])
+def get_published_posts(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Real publishing status per platform (pending/success/failed) for the Logs dashboard."""
+    rows = (
+        db.query(PublishedPost, Post.title)
+        .join(Post, PublishedPost.post_id == Post.id)
+        .filter(Post.user_id == current_user.id)
+        .order_by(PublishedPost.published_at.desc())
+        .all()
+    )
+
+    results = []
+    for pub, title in rows:
+        latest_log = (
+            db.query(PublishingLog)
+            .filter(PublishingLog.published_post_id == pub.id)
+            .order_by(PublishingLog.created_at.desc())
+            .first()
+        )
+        results.append(
+            PublishedPostDetail(
+                id=pub.id,
+                post_id=pub.post_id,
+                title=title,
+                platform=pub.platform,
+                status=pub.status,
+                platform_url=pub.platform_url,
+                published_at=pub.published_at,
+                response_message=latest_log.response_message if latest_log else None,
+                status_code=latest_log.status_code if latest_log else None,
+            )
+        )
+    return results
 
 
 @router.get("/{post_id}", response_model=PostResponse)
@@ -177,8 +235,13 @@ def publish_post(
     for content in ai_contents:
         captions[content.platform] = content.generated_caption
         
-    if not captions:
-        raise HTTPException(status_code=400, detail="No AI content generated for selected platforms")
+    # Fallback to original caption for platforms missing AI content (manual mode)
+    for platform in publish_data.platforms:
+        if platform not in captions:
+            if post.original_caption:
+                captions[platform] = post.original_caption
+            else:
+                raise HTTPException(status_code=400, detail=f"No AI content or manual caption found for {platform}")
 
     # Create published post records with 'pending' status
     for platform in publish_data.platforms:

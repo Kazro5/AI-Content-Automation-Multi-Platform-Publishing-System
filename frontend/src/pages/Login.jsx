@@ -6,7 +6,11 @@ export default function Login({ onLogin }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => {
+    return new URLSearchParams(window.location.search).get('expired')
+      ? 'Your session expired or is no longer valid. Please log in again.'
+      : '';
+  });
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
 

@@ -179,6 +179,7 @@ export default function PreviewScreen({ currentPost, onPublishPost }) {
     const finalTime = aiData[targetPlatform]?.recommendedTime;
 
     onPublishPost({
+      postId: post.postId,
       title: post.caption.substring(0, 30) + '...',
       platform: targetPlatform,
       caption: finalCaption,

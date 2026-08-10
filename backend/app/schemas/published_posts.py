@@ -24,3 +24,19 @@ class PublishedPostResponse(PublishedPostBase):
 
     class Config:
         from_attributes = True
+
+
+class PublishedPostDetail(BaseModel):
+    """Used by the dashboard Logs page to show real publishing status per platform."""
+    id: int
+    post_id: int
+    title: Optional[str] = None
+    platform: str
+    status: str  # 'pending', 'success', 'failed'
+    platform_url: Optional[str] = None
+    published_at: datetime
+    response_message: Optional[str] = None
+    status_code: Optional[int] = None
+
+    class Config:
+        from_attributes = True
