@@ -11,11 +11,12 @@ import {
   Twitter,
   Linkedin,
   Video,
-  Clock,
   Edit,
   Calendar,
   AlertTriangle
 } from 'lucide-react';
+import { API_URL, errorDetail } from '../lib/api';
+import { toScheduleIso } from '../lib/post';
 
 export default function UploadScreen({ onProcessPost, token, onSessionExpired }) {
   const [caption, setCaption] = useState('');
@@ -107,27 +108,20 @@ export default function UploadScreen({ onProcessPost, token, onSessionExpired })
       return;
     }
 
+    const scheduleAt = scheduleType === 'scheduled' ? toScheduleIso(customTime) : null;
+    if (scheduleType === 'scheduled' && !(scheduleAt && new Date(scheduleAt) > new Date())) {
+      setError('Choose a publishing time in the future.');
+      return;
+    }
+
     setLoading(true);
     setLoadingStep(0);
-
-    let formattedTime = 'Publish Immediately';
-    if (scheduleType === 'scheduled') {
-      const date = new Date(customTime);
-      formattedTime = date.toLocaleString('en-US', { 
-        weekday: 'short', 
-        month: 'short', 
-        day: 'numeric', 
-        hour: 'numeric', 
-        minute: '2-digit',
-        hour12: true 
-      });
-    }
 
     // Connect to backend API
     try {
       setLoadingStep(1); // Scanning assets...
       const payload = {
-        title: file ? file.name : "Post Campaign",
+        title: file ? file.name.slice(0, 255) : "Post Campaign",
         original_caption: caption,
         media_url: file ? file.name : "",
         content_type: file ? (file.type.startsWith('video/') ? 'video' : 'image') : 'text',
@@ -143,7 +137,7 @@ export default function UploadScreen({ onProcessPost, token, onSessionExpired })
         }
       };
 
-      const response = await fetch("http://localhost:9000/api/v1/posts/upload", {
+      const response = await fetch(`${API_URL}/posts/upload`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -159,14 +153,7 @@ export default function UploadScreen({ onProcessPost, token, onSessionExpired })
       }
 
       if (!response.ok) {
-        let detail = `Server error (${response.status})`;
-        try {
-          const body = await response.json();
-          detail = body.detail || detail;
-        } catch {
-          // response wasn't JSON, keep the generic detail
-        }
-        throw new Error(detail);
+        throw new Error(await errorDetail(response));
       }
 
       setLoadingStep(3); // Analyzing audience peak times...
@@ -177,7 +164,7 @@ export default function UploadScreen({ onProcessPost, token, onSessionExpired })
       if (genMode === 'ai') {
         // Trigger AI Generation
         try {
-          const genResponse = await fetch(`http://localhost:9000/api/v1/posts/${postResult.id}/generate`, {
+          const genResponse = await fetch(`${API_URL}/posts/${postResult.id}/generate`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
@@ -207,13 +194,13 @@ export default function UploadScreen({ onProcessPost, token, onSessionExpired })
       onProcessPost({
         postId: postResult.id,
         caption: postResult.original_caption,
-        hashtags: postResult.media_tags ? JSON.parse(postResult.media_tags).join(', ') : hashtags,
+        hashtags: hashtags.trim() || JSON.parse(postResult.media_tags || '[]').join(', '),
         platforms: selectedPlatforms,
         fileName: file ? file.name : 'Sample Media File',
         fileType: postResult.media_type,
         fileUrl: file ? URL.createObjectURL(file) : null,
         genMode,
-        scheduleTime: formattedTime,
+        scheduleAt,
         aiGeneratedContent: aiGeneratedContent
       });
 
@@ -386,7 +373,7 @@ export default function UploadScreen({ onProcessPost, token, onSessionExpired })
               <div>
                 <h3 className="text-lg font-bold text-white mb-2">3. Post Message</h3>
                 <p className="text-xs text-slate-500 mb-4">
-                  {genMode === 'ai' ? 'Provide a core topic and our GGUF engine will rewrite it.' : 'Type the exact message body to post across channels.'}
+                  {genMode === 'ai' ? 'Provide a core topic and the content engine will rewrite it.' : 'Type the exact message body to post across channels.'}
                 </p>
               </div>
               <textarea

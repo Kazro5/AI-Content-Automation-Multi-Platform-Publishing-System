@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Mail, Lock, User, Terminal } from 'lucide-react';
+import { API_URL, errorDetail } from '../lib/api';
 
 export default function Signup({ onLogin }) {
   const [name, setName] = useState('');
@@ -19,25 +20,25 @@ export default function Signup({ onLogin }) {
       return;
     }
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.');
       return;
     }
 
     setIsLoading(true);
 
     try {
-      const response = await fetch('http://localhost:9000/api/v1/auth/register', {
+      const response = await fetch(`${API_URL}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, email, password })
       });
 
-      const data = await response.json();
-
       if (!response.ok) {
-        throw new Error(data.detail || 'Signup failed');
+        throw new Error(await errorDetail(response));
       }
+
+      const data = await response.json();
 
       onLogin(data.user, data.access_token);
       navigate('/dashboard');

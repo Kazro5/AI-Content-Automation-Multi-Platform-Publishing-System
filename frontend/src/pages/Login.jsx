@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, Terminal } from 'lucide-react';
+import { API_URL, errorDetail } from '../lib/api';
 
 export default function Login({ onLogin }) {
   const [email, setEmail] = useState('');
@@ -26,17 +27,17 @@ export default function Login({ onLogin }) {
     setIsLoading(true);
     
     try {
-      const response = await fetch('http://localhost:9000/api/v1/auth/login', {
+      const response = await fetch(`${API_URL}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password })
       });
 
-      const data = await response.json();
-
       if (!response.ok) {
-        throw new Error(data.detail || 'Login failed');
+        throw new Error(await errorDetail(response));
       }
+
+      const data = await response.json();
 
       onLogin(data.user, data.access_token);
       navigate('/dashboard');
