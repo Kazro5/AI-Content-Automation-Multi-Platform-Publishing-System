@@ -7,12 +7,12 @@ from app.models.users import User
 from app.models.analytics import Analytics
 from app.models.published_posts import PublishedPost
 from app.schemas.analytics import AnalyticsResponse
-from app.core.security import get_current_user
+from app.core.security import get_current_user, require_n8n_secret
 
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
 
 
-@router.get("/collect")
+@router.get("/collect", dependencies=[Depends(require_n8n_secret)])
 def get_published_posts_for_analytics(db: Session = Depends(get_db)):
     """Fetch published posts for n8n analytics collector cron worker."""
     posts = db.query(PublishedPost).filter(PublishedPost.status == "success").all()

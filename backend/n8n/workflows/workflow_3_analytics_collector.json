@@ -16,10 +16,15 @@
       "name": "Schedule Trigger Hourly",
       "type": "n8n-nodes-base.cron",
       "typeVersion": 1,
-      "position": [200, 300]
+      "position": [
+        200,
+        300
+      ]
     },
     {
       "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "GET",
         "url": "http://backend:9000/api/v1/analytics/collect",
         "options": {}
@@ -28,7 +33,16 @@
       "name": "Fetch Published Posts",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 3,
-      "position": [400, 300]
+      "position": [
+        400,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "backendWebhookSecret",
+          "name": "Backend webhook secret"
+        }
+      }
     },
     {
       "parameters": {
@@ -39,10 +53,15 @@
       "name": "Item Lists",
       "type": "n8n-nodes-base.itemLists",
       "typeVersion": 1,
-      "position": [600, 300]
+      "position": [
+        600,
+        300
+      ]
     },
     {
       "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "PUT",
         "url": "http://backend:9000/api/v1/webhooks/analytics",
         "sendBody": true,
@@ -76,23 +95,50 @@
       "name": "Simulate Platform APIs & Update Analytics",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 3,
-      "position": [800, 300]
+      "position": [
+        800,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "backendWebhookSecret",
+          "name": "Backend webhook secret"
+        }
+      }
     }
   ],
   "connections": {
     "Schedule Trigger Hourly": {
       "main": [
-        [ { "node": "Fetch Published Posts", "type": "main", "index": 0 } ]
+        [
+          {
+            "node": "Fetch Published Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Fetch Published Posts": {
       "main": [
-        [ { "node": "Item Lists", "type": "main", "index": 0 } ]
+        [
+          {
+            "node": "Item Lists",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Item Lists": {
       "main": [
-        [ { "node": "Simulate Platform APIs & Update Analytics", "type": "main", "index": 0 } ]
+        [
+          {
+            "node": "Simulate Platform APIs & Update Analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

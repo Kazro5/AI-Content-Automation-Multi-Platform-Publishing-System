@@ -3,6 +3,7 @@ from pydantic import BaseModel
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.core.security import require_n8n_secret
 from app.db.database import get_db
 from app.models.published_posts import PublishedPost
 from app.models.publishing_logs import PublishingLog
@@ -10,7 +11,11 @@ from app.models.analytics import Analytics
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/webhooks", tags=["Webhooks"])
+router = APIRouter(
+    prefix="/webhooks",
+    tags=["Webhooks"],
+    dependencies=[Depends(require_n8n_secret)],
+)
 
 
 class PublishResultPayload(BaseModel):

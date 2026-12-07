@@ -12,11 +12,16 @@
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 1,
-      "position": [200, 300],
+      "position": [
+        200,
+        300
+      ],
       "webhookId": "publish-content-webhook-1"
     },
     {
       "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "POST",
         "url": "http://backend:9000/api/v1/webhooks/publish-result",
         "sendBody": true,
@@ -28,13 +33,28 @@
       "name": "Notify Backend",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [500, 300]
+      "position": [
+        500,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "backendWebhookSecret",
+          "name": "Backend webhook secret"
+        }
+      }
     }
   ],
   "connections": {
     "Webhook": {
       "main": [
-        [{ "node": "Notify Backend", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Notify Backend",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

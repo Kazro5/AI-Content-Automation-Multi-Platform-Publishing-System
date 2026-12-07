@@ -16,10 +16,15 @@
       "name": "Schedule Trigger",
       "type": "n8n-nodes-base.cron",
       "typeVersion": 1,
-      "position": [200, 300]
+      "position": [
+        200,
+        300
+      ]
     },
     {
       "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "GET",
         "url": "http://backend:9000/api/v1/posts/scheduled/due",
         "options": {}
@@ -28,7 +33,16 @@
       "name": "Fetch Due Posts",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 3,
-      "position": [400, 300]
+      "position": [
+        400,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "backendWebhookSecret",
+          "name": "Backend webhook secret"
+        }
+      }
     },
     {
       "parameters": {
@@ -39,10 +53,15 @@
       "name": "Item Lists",
       "type": "n8n-nodes-base.itemLists",
       "typeVersion": 1,
-      "position": [600, 300]
+      "position": [
+        600,
+        300
+      ]
     },
     {
       "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "POST",
         "url": "http://backend:9000/api/v1/posts/{{ $json.post_id }}/publish",
         "sendBody": true,
@@ -60,23 +79,50 @@
       "name": "Trigger Publish",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 3,
-      "position": [800, 300]
+      "position": [
+        800,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "backendWebhookSecret",
+          "name": "Backend webhook secret"
+        }
+      }
     }
   ],
   "connections": {
     "Schedule Trigger": {
       "main": [
-        [ { "node": "Fetch Due Posts", "type": "main", "index": 0 } ]
+        [
+          {
+            "node": "Fetch Due Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Fetch Due Posts": {
       "main": [
-        [ { "node": "Item Lists", "type": "main", "index": 0 } ]
+        [
+          {
+            "node": "Item Lists",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Item Lists": {
       "main": [
-        [ { "node": "Trigger Publish", "type": "main", "index": 0 } ]
+        [
+          {
+            "node": "Trigger Publish",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

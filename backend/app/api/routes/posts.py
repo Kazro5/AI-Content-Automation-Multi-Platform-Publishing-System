@@ -22,7 +22,7 @@ from app.schemas.posts import (
     PostUpdate
 )
 from app.schemas.published_posts import PublishedPostDetail
-from app.core.security import get_current_user
+from app.core.security import get_current_user, require_n8n_secret
 from app.core.config import settings
 from app.services.media_processor import MediaProcessor
 from app.services.openai_service import OpenAIService
@@ -39,7 +39,7 @@ def get_posts(db: Session = Depends(get_db), current_user: User = Depends(get_cu
     return posts
 
 
-@router.get("/scheduled/due")
+@router.get("/scheduled/due", dependencies=[Depends(require_n8n_secret)])
 def get_due_scheduled_posts(db: Session = Depends(get_db)):
     """Fetch due scheduled posts for n8n cron worker."""
     now = datetime.now(timezone.utc)

@@ -1,7 +1,6 @@
 import os
 import json
 import logging
-import subprocess
 from typing import Dict, List, Any
 
 logger = logging.getLogger("media_processor")
@@ -92,32 +91,13 @@ class MediaProcessor:
     @staticmethod
     def process_video(file_path: str) -> Dict[str, Any]:
         """
-        Processes a video. Extracts key frames using ffmpeg, generates speech-to-text
-        transcription using Whisper (or mock equivalent), and summarizes content.
+        Returns SIMULATED video analysis. No file is opened: ``file_path`` is a
+        client-supplied string and must never be passed to the filesystem or to
+        an external program. Only its base name is inspected.
         """
         logger.info(f"Processing video asset: {file_path}")
         
-        # 1. Scaffolding ffmpeg frame extraction structure
-        # In a real environment, this extracts frames to a temp directory for vision analysis
-        temp_frame_dir = f"{file_path}_frames"
-        os.makedirs(temp_frame_dir, exist_ok=True)
-        ffmpeg_cmd = [
-            "ffmpeg",
-            "-y",
-            "-i", file_path,
-            "-vf", "fps=1/5",  # extract 1 frame every 5 seconds
-            os.path.join(temp_frame_dir, "frame_%04d.jpg")
-        ]
-        try:
-            # We run it with a timeout to prevent hanging, catching FileNotFoundError if ffmpeg is missing
-            subprocess.run(ffmpeg_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10)
-            logger.info("ffmpeg frame extraction completed.")
-        except FileNotFoundError:
-            logger.warning("ffmpeg executable not found in PATH. Skipping actual frame extraction.")
-        except Exception as e:
-            logger.error(f"ffmpeg extraction failed: {e}")
-
-        # 2. Whisper Transcription / Speech-to-Text mock
+        # 1. Whisper Transcription / Speech-to-Text mock
         # In production, we would invoke: whisper.transcribe(file_path)
         mock_transcript = "Welcome everyone, today we are demonstrating our new automated publishing pipeline. We can manage posts, generate custom platform copy, and execute webhooks seamlessly."
         
@@ -134,7 +114,7 @@ class MediaProcessor:
             summary = "Software platform demonstration showcasing automated marketing pipelines and server integration logs."
             tags = ["devops", "automation", "n8n", "productivity"]
 
-        # 3. Summarize and format using local GGUF model
+        # 2. Summarize and format using local GGUF model
         llm = LocalModelLoader.get_llm()
         if llm:
             try:
