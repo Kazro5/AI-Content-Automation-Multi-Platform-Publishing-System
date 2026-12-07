@@ -2,10 +2,16 @@
 
 Base URL: `http://localhost:9000/api/v1`
 
+Interactive documentation generated from the code is available at
+`http://localhost:9000/docs` while the backend is running.
+
+Errors use FastAPI's format: `{"detail": "message"}`, or for invalid input (HTTP 422)
+`{"detail": [{"loc": [...], "msg": "..."}]}`.
+
 ## Authentication
 
 ### `POST /auth/register`
-Register a new user account.
+Register a new user account. `email` must be a valid address, `password` 8 to 72 bytes.
 - **Request Body:**
   ```json
   {
@@ -60,7 +66,8 @@ Retrieve the currently authenticated user's profile.
 *Note: All Post endpoints require the `Authorization: Bearer <token>` header.*
 
 ### `POST /posts/upload`
-Upload a draft post and process its media contents.
+Create a draft post. `content_type` is `image`, `video` or `text` (default). `media_url`
+is stored as given; no file is read. Media analysis is simulated.
 - **Request Body:**
   ```json
   {
@@ -86,7 +93,9 @@ Upload a draft post and process its media contents.
   ```
 
 ### `POST /posts/{id}/generate`
-Trigger AI caption generation for a specific post.
+Generate a caption per platform. Supported platforms: `instagram`, `tiktok`, `twitter/x`
+(also `twitter`, `x`), `linkedin`, `facebook`. Names are case-insensitive and returned in
+lower case.
 - **Request Body:**
   ```json
   {
@@ -114,11 +123,17 @@ Trigger AI caption generation for a specific post.
   ```
 
 ### `POST /posts/{id}/publish`
-Trigger immediate publishing via the n8n workflow engine.
+Send the post to the n8n publish workflow. A `pending` record is created per platform.
+If n8n cannot be reached or answers with an error, the records become `failed`.
+
+`captions` is optional. When given, it replaces the stored caption for those platforms
+(for example after the user edited it). Platforms without a stored or given caption use
+`original_caption`; if that is empty too, the request fails with 400.
 - **Request Body:**
   ```json
   {
-    "platforms": ["instagram", "twitter"]
+    "platforms": ["instagram", "twitter/x"],
+    "captions": {"instagram": "Edited caption #launch"}
   }
   ```
 - **Response (200 OK):**
@@ -129,22 +144,74 @@ Trigger immediate publishing via the n8n workflow engine.
   }
   ```
 
-### `GET /posts/`
-List all posts for the authenticated user.
-- **Response (200 OK):** Array of Post objects.
+### `POST /posts/{id}/schedule`
+Publish later. `publish_at` must be ISO 8601 **with a timezone** (`Z` or an offset); it is
+stored in UTC. `captions` works as for `/publish`.
+- **Request Body:**
+  ```json
+  {
+    "platforms": ["linkedin"],
+    "publish_at": "2030-01-15T09:00:00+01:00"
+  }
+  ```
+
+### `GET /posts/published`
+Publishing status per platform for the user's posts, newest first.
+- **Response (200 OK):**
+  ```json
+  [
+    {
+      "id": 7,
+      "post_id": 15,
+      "title": "Summer Campaign",
+      "platform": "instagram",
+      "status": "failed",
+      "platform_url": null,
+      "published_at": "2030-01-15T08:00:00Z",
+      "response_message": "Could not reach the n8n webhook.",
+      "status_code": null
+    }
+  ]
+  ```
+
+### `GET /posts/`, `GET /posts/{id}`, `PUT /posts/{id}`, `DELETE /posts/{id}`
+List, read, update and delete the user's own posts. `status` in `PUT` accepts `draft`,
+`scheduled` or `published`.
+
+### `GET /logs/` and `GET /analytics/`
+Publishing log entries and metrics for the user's published posts.
 
 ---
 
-## Webhooks
+## Endpoints for n8n
+
+These require the header `X-Webhook-Secret: <N8N_SHARED_SECRET>`. A missing or wrong
+secret returns 401; if the server has no secret configured, they return 503.
 
 ### `POST /webhooks/publish-result`
-Internal callback triggered by n8n when publishing completes.
+Result of one publishing attempt. `status` is `success` or `failed`. `post_url`, if given,
+must start with `http://` or `https://`. Returns 404 if the post does not exist.
 - **Request Body:**
   ```json
   {
     "post_id": 15,
     "platform": "instagram",
-    "status": "success",
-    "post_url": "https://instagram.com/p/mock-post"
+    "status": "failed",
+    "error_message": "Token expired"
   }
   ```
+
+### `PUT /webhooks/analytics`
+Update the metrics of a published post. All counts must be 0 or more.
+- **Request Body:**
+  ```json
+  {"published_post_id": 7, "likes": 12, "comments": 3, "shares": 1, "views": 240}
+  ```
+
+### `POST /posts/scheduled/dispatch`
+Publishes every scheduled post that is due, once. Called by the Scheduled Publishing Flow.
+- **Response (200 OK):** `{"dispatched": [3, 4], "failed": []}` (scheduled post IDs)
+
+### `GET /analytics/collect`
+IDs of successfully published posts, for the Analytics Collector Flow.
+- **Response (200 OK):** `[{"id": 7}]`

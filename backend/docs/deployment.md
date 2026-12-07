@@ -1,54 +1,44 @@
-# Production Deployment Guide
+# Deployment notes
 
-## Prerequisites
-1. **Docker Desktop**: Must be installed and running on your Windows machine.
-2. **Node.js**: Recommended v20+ for the frontend.
+Local setup is described in the [README](../../README.md#getting-started). This page lists
+what to change before running the stack anywhere other than your own machine.
 
-## 1. Start the Backend Infrastructure
-The backend relies on PostgreSQL and the n8n Workflow Engine. We use Docker Compose to spin everything up in isolated containers.
+## Before exposing the stack
 
-```powershell
-cd C:\Users\hamod\Desktop\InterShip
-docker-compose up -d --build
-```
+- **Remove the development settings** from the `backend` service in `docker-compose.yml`:
+  the `./backend:/app` volume and `--reload`. The image's default command already runs
+  Uvicorn without reload.
+- **Use TLS.** Put a reverse proxy (for example Caddy, Traefik or nginx) in front of the
+  backend and n8n. n8n's `WEBHOOK_URL`, `N8N_PROTOCOL` and `N8N_HOST` must match the
+  public address.
+- **Set `CORS_ORIGINS`** for the backend to the dashboard's real origin, as a JSON list.
+- **Build the dashboard** with `VITE_API_URL` set to the public API address
+  (`npm run build`) and serve `frontend/dist/` as static files.
+- **Keep PostgreSQL private.** Remove its `ports:` entry if nothing outside Docker needs it.
+- **Back up** the `postgres_data` and `n8n_data` volumes.
 
-This starts:
-- **ai_content_db**: PostgreSQL running on `localhost:5432`
-- **ai_content_n8n**: Workflow engine running on `localhost:5678`
-- **ai_content_backend**: FastAPI backend running on `localhost:9000`
+## Upgrading an existing installation
 
-## 2. Import n8n Workflows
-1. Open your browser and navigate to `http://localhost:5678`.
-2. Login with the credentials defined in `docker-compose.yml` (default `admin` / `admin123`).
-3. Click "Workflows" -> "Add Workflow".
-4. Use the "Import from File" option (or copy/paste the JSON).
-5. Import all three JSON files from `backend/n8n/workflows/`:
-   - `workflow_1_publish_content.json`
-   - `workflow_2_scheduled_publishing.json`
-   - `workflow_3_analytics_collector.json`
-6. Make sure to **Activate** the workflows.
+Version 0.2.0 removed the default secrets from `docker-compose.yml`:
 
-## 3. Run the Frontend
-In a new terminal window:
+1. Create `.env` from `.env.example`. `POSTGRES_PASSWORD` must match the password the
+   existing database volume was created with; PostgreSQL ignores the variable once the
+   volume exists. To change it, run `ALTER USER postgres PASSWORD '...'` in the database.
+2. In n8n, create the `Backend webhook secret` credential (see the README), re-import the
+   three workflow files, and publish them. The old workflows call endpoints that now
+   require the secret, or that no longer exist (`GET /posts/scheduled/due`).
+3. Rebuild the backend image: `docker compose up -d --build`.
 
-```powershell
-cd C:\Users\hamod\Desktop\InterShip\frontend
-npm install
-npm run dev
-```
-
-The frontend will be available at `http://localhost:5173`.
-
-## 4. Testing the System
-1. Go to `http://localhost:5173/signup` and create a free account.
-2. Navigate to "Upload Content".
-3. Add a sample image, type a caption, and select "AI Auto-Writer".
-4. Click Publish. The AI will generate platform-specific content (running entirely on your CPU for free).
-5. Review the AI content in the Preview room and click "Send to Automation (n8n)".
-6. Navigate to the Logs dashboard to see the simulated success response from the n8n webhook.
+Existing user passwords keep working; only the token signing key changes, so everyone is
+logged out once.
 
 ## Troubleshooting
 
-- **Socket Errors (WinError 10048/10013):** If `docker-compose` fails because a port is in use, ensure you've killed any lingering Uvicorn or n8n processes on your host machine.
-- **Database Connection Refused:** Make sure Docker Desktop is fully booted before running `docker-compose up`.
-- **AI Generator Failed:** The system uses a built-in mock fallback that costs $0. If you wish to use the real GGUF model, ensure `llama-cpp-python` is successfully built using Visual Studio Build Tools, then download the Yuan3.0-Flash `.gguf` file to your models directory.
+- **Backend exits at startup with a validation error:** a required variable is missing
+  from `.env`, or `JWT_SECRET_KEY` is shorter than 32 characters. `docker compose logs backend`
+  shows which one.
+- **Posts go straight to "failed" with "Could not reach the n8n webhook":** the publish
+  workflow is not published, or n8n is not running.
+- **Posts stay "pending":** the publish workflow ran but its callback failed. Check the
+  n8n execution log; a 401 means the credential value does not match `N8N_SHARED_SECRET`.
+- **Port already in use:** another process is using 5432, 5678 or 9000.
