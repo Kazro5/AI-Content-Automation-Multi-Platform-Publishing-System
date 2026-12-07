@@ -23,7 +23,7 @@ services:
 
   # n8n Workflow Engine
   n8n:
-    image: n8nio/n8n:latest
+    image: n8nio/n8n:2.29.7
     container_name: ai_content_n8n
     restart: unless-stopped
     environment:
