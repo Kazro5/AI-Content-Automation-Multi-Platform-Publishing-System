@@ -101,5 +101,5 @@ def n8n_analytics_callback(payload: AnalyticsUpdatePayload, db: Session = Depend
         analytics.views = payload.views
         db.commit()
         return {"message": "Analytics updated"}
-        
-    return {"message": "Analytics record not found"}
+
+    raise HTTPException(status_code=404, detail="Analytics record not found")

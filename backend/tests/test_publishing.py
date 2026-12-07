@@ -144,3 +144,10 @@ def test_due_post_without_any_caption_is_reported_as_failed(client, user, webhoo
 @pytest.mark.parametrize("when", ["Mon, Jul 27, 9:00 AM", "2030-01-01T09:00:00"])
 def test_schedule_requires_a_timezone_aware_iso_time(client, user, post_id, when):
     assert schedule(client, user, post_id, when).status_code == 422
+
+
+def test_metrics_for_an_unknown_post_are_rejected(client, webhook_headers):
+    response = client.put(
+        "/api/v1/webhooks/analytics", headers=webhook_headers, json={"published_post_id": 999, "likes": 1}
+    )
+    assert response.status_code == 404
