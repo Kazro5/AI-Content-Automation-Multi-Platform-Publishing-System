@@ -17,6 +17,7 @@ import pytest  # noqa: E402
 import requests  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
+from app.core.security import login_limiter  # noqa: E402
 from app.db.database import Base, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services import publishing  # noqa: E402
@@ -26,6 +27,7 @@ from app.services import publishing  # noqa: E402
 def fresh_database():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
+    login_limiter.reset()
     yield
 
 
