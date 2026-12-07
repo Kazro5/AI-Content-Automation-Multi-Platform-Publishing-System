@@ -136,3 +136,19 @@ def test_unknown_email_still_runs_a_password_check(client, monkeypatch):
 
     assert _login(client, "anything", email="nobody@example.com").status_code == 401
     assert calls
+
+
+def test_expired_login_failures_are_forgotten(monkeypatch):
+    from app.core import security
+
+    clock = [1000.0]
+    monkeypatch.setattr(security.time, "monotonic", lambda: clock[0])
+    limiter = security.LoginRateLimiter()
+    limiter.SWEEP_THRESHOLD = 3
+    for i in range(3):
+        limiter.record_failure(("ip", f"user{i}@example.com"))
+
+    clock[0] += security.settings.LOGIN_WINDOW_SECONDS + 1
+    limiter.record_failure(("ip", "new@example.com"))
+
+    assert list(limiter._failures) == [("ip", "new@example.com")]

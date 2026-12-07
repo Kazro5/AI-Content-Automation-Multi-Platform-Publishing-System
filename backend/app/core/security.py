@@ -55,6 +55,8 @@ class LoginRateLimiter:
     State is kept in memory, so it is per process and resets on restart.
     """
 
+    SWEEP_THRESHOLD = 10_000
+
     def __init__(self):
         self._failures = defaultdict(deque)
         self._lock = threading.Lock()
@@ -76,8 +78,14 @@ class LoginRateLimiter:
             return max(1, int(failures[0] + settings.LOGIN_WINDOW_SECONDS - now) + 1)
 
     def record_failure(self, key) -> None:
+        now = time.monotonic()
         with self._lock:
-            self._failures[key].append(time.monotonic())
+            self._failures[key].append(now)
+            # Forget expired keys, so failures for many different emails
+            # cannot grow memory without limit.
+            if len(self._failures) > self.SWEEP_THRESHOLD:
+                for stale in [k for k in self._failures if not self._prune(k, now)]:
+                    del self._failures[stale]
 
     def reset(self, key=None) -> None:
         with self._lock:
