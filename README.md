@@ -219,16 +219,21 @@ Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and th
 
 ## Licence
 
-**This repository does not have an open-source licence yet.** The project was started as
-an internship project, and the right to license it is still being confirmed. Until a
-`LICENSE` file is added, all rights are reserved by the copyright holder(s): you may read
-the code, but not reuse or redistribute it.
+This project is released under the [MIT License](LICENSE).
 
-Third-party dependencies remain under their own licences (mostly MIT, BSD and Apache-2.0;
-`psycopg2-binary` is LGPL, `lightningcss` is MPL-2.0, `caniuse-lite` is CC-BY-4.0).
+The MIT License covers the code in this repository only. Third-party software keeps its
+own licence: the dependencies installed by `pip` and `npm` are mostly MIT, BSD and
+Apache-2.0, with `psycopg2-binary` under LGPL-3.0 (with exceptions), `lightningcss` under
+MPL-2.0 and `caniuse-lite` under CC-BY-4.0. n8n, which runs as a separate container and is
+not distributed with this repository, has its own
+[Sustainable Use License](https://docs.n8n.io/sustainable-use-license/). The optional GGUF
+model is downloaded from Hugging Face under its own terms.
 
 ## Acknowledgements
 
 Built with [FastAPI](https://fastapi.tiangolo.com/), [n8n](https://n8n.io/),
 [React](https://react.dev/), [Vite](https://vite.dev/),
-[Tailwind CSS](https://tailwindcss.com/) and [Lucide](https://lucide.dev/) icons.
+[Tailwind CSS](https://tailwindcss.com/) and [Lucide](https://lucide.dev/) icons (ISC).
+The dashboard loads the Inter and Outfit fonts (SIL Open Font License) from Google Fonts,
+so the browser contacts Google's servers when the page opens. The favicon comes from the
+Vite project template (MIT).
