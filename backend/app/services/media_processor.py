@@ -1,7 +1,7 @@
 import os
 import json
 import logging
-from typing import Dict, List, Any
+from typing import Dict, Any
 
 logger = logging.getLogger("media_processor")
 

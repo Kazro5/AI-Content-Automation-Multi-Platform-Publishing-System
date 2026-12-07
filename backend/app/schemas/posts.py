@@ -1,6 +1,29 @@
-from pydantic import BaseModel
-from datetime import datetime
-from typing import Optional, List, Dict, Any
+from datetime import datetime, timezone
+from typing import Annotated, Dict, List, Literal, Optional
+
+from pydantic import AfterValidator, AwareDatetime, BaseModel, Field
+
+SUPPORTED_PLATFORMS = ("instagram", "tiktok", "twitter/x", "twitter", "x", "linkedin", "facebook")
+
+
+def _normalise_platform(value: str) -> str:
+    value = value.strip().lower()
+    if value not in SUPPORTED_PLATFORMS:
+        raise ValueError(f"Unsupported platform. Use one of: {', '.join(SUPPORTED_PLATFORMS)}")
+    return value
+
+
+Platform = Annotated[str, AfterValidator(_normalise_platform)]
+PlatformList = Annotated[
+    List[Platform],
+    Field(min_length=1),
+    AfterValidator(lambda items: list(dict.fromkeys(items))),
+]
+Captions = Dict[Platform, Annotated[str, Field(min_length=1, max_length=10_000)]]
+ContentType = Literal["image", "video", "text"]
+Title = Annotated[str, Field(max_length=255)]
+Caption = Annotated[str, Field(max_length=10_000)]
+MediaUrl = Annotated[str, Field(max_length=2048)]
 
 
 class PostBase(BaseModel):
@@ -13,24 +36,27 @@ class PostBase(BaseModel):
 
 class PostCreate(PostBase):
     """Used when uploading new content."""
-    pass
+    title: Optional[Title] = None
+    original_caption: Optional[Caption] = None
+    media_url: Optional[MediaUrl] = None
+    content_type: ContentType = "text"
 
 
 class PostGenerate(BaseModel):
     """Used to trigger AI caption generation for a post."""
-    title: str
-    caption: str
-    media_url: Optional[str] = None
-    platforms: Optional[List[str]] = None
-    tone: Optional[str] = "professional"
+    title: Title
+    caption: Caption
+    media_url: Optional[MediaUrl] = None
+    platforms: Optional[PlatformList] = None
+    tone: Optional[str] = Field(default="professional", max_length=50)
 
 
 class PostUpdate(BaseModel):
-    title: Optional[str] = None
-    original_caption: Optional[str] = None
-    media_url: Optional[str] = None
-    content_type: Optional[str] = None
-    status: Optional[str] = None
+    title: Optional[Title] = None
+    original_caption: Optional[Caption] = None
+    media_url: Optional[MediaUrl] = None
+    content_type: Optional[ContentType] = None
+    status: Optional[Literal["draft", "scheduled", "published"]] = None
 
 
 class PostResponse(PostBase):
@@ -48,13 +74,14 @@ class PostResponse(PostBase):
 
 class PostPublish(BaseModel):
     """Used when publishing to platforms."""
-    platforms: List[str]
+    platforms: PlatformList
+    # Captions the user reviewed or edited; they replace the stored ones.
+    captions: Optional[Captions] = None
 
 
-class PostSchedule(BaseModel):
-    """Used when scheduling a post."""
-    platforms: List[str]
-    publish_at: datetime
+class PostSchedule(PostPublish):
+    """Used when scheduling a post. The time must include a timezone."""
+    publish_at: Annotated[AwareDatetime, AfterValidator(lambda d: d.astimezone(timezone.utc))]
 
 
 class AIGenerateResponse(BaseModel):

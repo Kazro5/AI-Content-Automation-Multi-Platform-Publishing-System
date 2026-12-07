@@ -1,9 +1,10 @@
 from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.models.users import User
+from app.models.posts import Post
 from app.models.analytics import Analytics
 from app.models.published_posts import PublishedPost
 from app.schemas.analytics import AnalyticsResponse
@@ -26,8 +27,8 @@ def get_user_analytics(db: Session = Depends(get_db), current_user: User = Depen
     analytics = (
         db.query(Analytics)
         .join(PublishedPost)
-        .join(PublishedPost.post)
-        .filter(PublishedPost.post.property.mapper.class_.user_id == current_user.id)
+        .join(Post, PublishedPost.post_id == Post.id)
+        .filter(Post.user_id == current_user.id)
         .all()
     )
     return analytics
@@ -43,10 +44,10 @@ def get_analytics_for_post(
     analytics = (
         db.query(Analytics)
         .join(PublishedPost)
-        .join(PublishedPost.post)
+        .join(Post, PublishedPost.post_id == Post.id)
         .filter(
             Analytics.published_post_id == published_post_id,
-            PublishedPost.post.property.mapper.class_.user_id == current_user.id
+            Post.user_id == current_user.id
         )
         .first()
     )

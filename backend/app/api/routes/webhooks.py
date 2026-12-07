@@ -1,15 +1,16 @@
-import logging
-from pydantic import BaseModel
-from fastapi import APIRouter, Depends
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.security import require_n8n_secret
 from app.db.database import get_db
+from app.models.posts import Post
 from app.models.published_posts import PublishedPost
 from app.models.publishing_logs import PublishingLog
 from app.models.analytics import Analytics
-
-logger = logging.getLogger(__name__)
+from app.schemas.posts import Platform
 
 router = APIRouter(
     prefix="/webhooks",
@@ -20,23 +21,27 @@ router = APIRouter(
 
 class PublishResultPayload(BaseModel):
     post_id: int
-    platform: str
-    status: str
-    post_url: str = None
-    error_message: str = None
+    platform: Platform
+    status: Literal["success", "failed"]
+    # Shown as a link in the dashboard, so only web addresses are accepted.
+    post_url: Optional[str] = Field(default=None, max_length=2048, pattern=r"^https?://")
+    error_message: Optional[str] = Field(default=None, max_length=2000)
 
 
 class AnalyticsUpdatePayload(BaseModel):
     published_post_id: int
-    likes: int = 0
-    comments: int = 0
-    shares: int = 0
-    views: int = 0
+    likes: int = Field(default=0, ge=0)
+    comments: int = Field(default=0, ge=0)
+    shares: int = Field(default=0, ge=0)
+    views: int = Field(default=0, ge=0)
 
 
 @router.post("/publish-result")
 def n8n_publish_callback(payload: PublishResultPayload, db: Session = Depends(get_db)):
     """Webhook callback triggered by n8n after a publishing attempt finishes."""
+    if db.get(Post, payload.post_id) is None:
+        raise HTTPException(status_code=404, detail="Post not found")
+
     # Find the pending published post
     pub_post = (
         db.query(PublishedPost)
@@ -73,7 +78,9 @@ def n8n_publish_callback(payload: PublishResultPayload, db: Session = Depends(ge
     log = PublishingLog(
         published_post_id=pub_post.id,
         action="n8n_publish",
-        response_message=payload.error_message or "Published successfully",
+        response_message=payload.error_message or (
+            "Published successfully" if payload.status == "success" else "Publishing failed"
+        ),
         status_code=200 if payload.status == "success" else 500,
     )
     db.add(log)

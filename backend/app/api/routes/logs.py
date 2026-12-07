@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.models.users import User
+from app.models.posts import Post
 from app.models.publishing_logs import PublishingLog
 from app.models.published_posts import PublishedPost
 from app.schemas.publishing_logs import PublishingLogResponse
@@ -18,8 +19,8 @@ def get_user_logs(db: Session = Depends(get_db), current_user: User = Depends(ge
     logs = (
         db.query(PublishingLog)
         .join(PublishedPost)
-        .join(PublishedPost.post)
-        .filter(PublishedPost.post.property.mapper.class_.user_id == current_user.id)
+        .join(Post, PublishedPost.post_id == Post.id)
+        .filter(Post.user_id == current_user.id)
         .order_by(PublishingLog.created_at.desc())
         .all()
     )
