@@ -11,6 +11,7 @@ import {
   Clock,
   Loader2
 } from 'lucide-react';
+import { API_URL, errorDetail } from '../lib/api';
 
 const STATUS_META = {
   pending: {
@@ -42,28 +43,33 @@ function formatTimestamp(iso) {
   });
 }
 
-export default function LogsDashboard({ token }) {
+export default function LogsDashboard({ token, onSessionExpired }) {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [selectedLog, setSelectedLog] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
 
   const fetchLogs = useCallback(async () => {
     try {
-      const response = await fetch('http://localhost:9000/api/v1/posts/published', {
+      const response = await fetch(`${API_URL}/posts/published`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.ok) {
-        const data = await response.json();
-        setLogs(data);
+      if (response.status === 401) {
+        onSessionExpired();
+      } else if (response.ok) {
+        setLogs(await response.json());
+        setLoadError('');
+      } else {
+        setLoadError(await errorDetail(response));
       }
     } catch (err) {
-      console.error('Failed to fetch publishing logs', err);
+      setLoadError(`Could not reach the backend: ${err.message}`);
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, onSessionExpired]);
 
   useEffect(() => {
     fetchLogs();
@@ -120,6 +126,12 @@ export default function LogsDashboard({ token }) {
           </div>
         </div>
       </div>
+
+      {loadError && (
+        <div className="mb-4 p-4 bg-rose-950/30 border border-rose-800/50 text-rose-200 text-sm rounded-xl">
+          {loadError}
+        </div>
+      )}
 
       {/* Filters & Actions Panel */}
       <div className="bg-slate-900 border border-slate-850 p-4 rounded-t-2xl flex flex-col md:flex-row gap-4 justify-between items-center">

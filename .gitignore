@@ -1,8 +1,25 @@
-node_modules/
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
 __pycache__/
 *.pyc
-.env
 venv/
 .venv/
+.pytest_cache/
+.ruff_cache/
+*.db
+
+# Node
+node_modules/
+dist/
+
+# Local models and media processing output
+*.gguf
+*_frames/
+
+# Editors and tools
 .DS_Store
 .claude/

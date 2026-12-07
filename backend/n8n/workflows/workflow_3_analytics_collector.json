@@ -1,4 +1,5 @@
 {
+  "id": "analyticsCollect1",
   "name": "Analytics Collector Flow",
   "nodes": [
     {
@@ -13,13 +14,18 @@
         }
       },
       "id": "cron-trigger-hourly",
-      "name": "Schedule Trigger Hourly",
-      "type": "n8n-nodes-base.cron",
-      "typeVersion": 1,
-      "position": [200, 300]
+      "name": "Every Hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        300
+      ]
     },
     {
       "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "GET",
         "url": "http://backend:9000/api/v1/analytics/collect",
         "options": {}
@@ -27,72 +33,66 @@
       "id": "fetch-published-posts",
       "name": "Fetch Published Posts",
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 3,
-      "position": [400, 300]
+      "typeVersion": 4.2,
+      "position": [
+        420,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "backendWebhookSecret",
+          "name": "Backend webhook secret"
+        }
+      }
     },
     {
       "parameters": {
-        "fieldToSplitOut": "body",
-        "options": {}
-      },
-      "id": "split-published-posts",
-      "name": "Item Lists",
-      "type": "n8n-nodes-base.itemLists",
-      "typeVersion": 1,
-      "position": [600, 300]
-    },
-    {
-      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "PUT",
         "url": "http://backend:9000/api/v1/webhooks/analytics",
         "sendBody": true,
-        "bodyParameters": {
-          "parameters": [
-            {
-              "name": "published_post_id",
-              "value": "={{ $json.id }}"
-            },
-            {
-              "name": "likes",
-              "value": "={{ Math.floor(Math.random() * 100) }}"
-            },
-            {
-              "name": "comments",
-              "value": "={{ Math.floor(Math.random() * 20) }}"
-            },
-            {
-              "name": "shares",
-              "value": "={{ Math.floor(Math.random() * 10) }}"
-            },
-            {
-              "name": "views",
-              "value": "={{ Math.floor(Math.random() * 500) }}"
-            }
-          ]
-        },
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ published_post_id: $json.id, likes: Math.floor(Math.random() * 100), comments: Math.floor(Math.random() * 20), shares: Math.floor(Math.random() * 10), views: Math.floor(Math.random() * 500) }) }}",
         "options": {}
       },
       "id": "update-analytics",
-      "name": "Simulate Platform APIs & Update Analytics",
+      "name": "Send Simulated Metrics",
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 3,
-      "position": [800, 300]
+      "typeVersion": 4.2,
+      "position": [
+        640,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "backendWebhookSecret",
+          "name": "Backend webhook secret"
+        }
+      }
     }
   ],
   "connections": {
-    "Schedule Trigger Hourly": {
+    "Every Hour": {
       "main": [
-        [ { "node": "Fetch Published Posts", "type": "main", "index": 0 } ]
+        [
+          {
+            "node": "Fetch Published Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Fetch Published Posts": {
       "main": [
-        [ { "node": "Item Lists", "type": "main", "index": 0 } ]
-      ]
-    },
-    "Item Lists": {
-      "main": [
-        [ { "node": "Simulate Platform APIs & Update Analytics", "type": "main", "index": 0 } ]
+        [
+          {
+            "node": "Send Simulated Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

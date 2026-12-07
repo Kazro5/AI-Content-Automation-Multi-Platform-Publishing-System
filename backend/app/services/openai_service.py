@@ -2,17 +2,17 @@ import json
 import logging
 from typing import List, Dict, Any
 from app.core.config import settings
+from app.schemas.posts import AIGenerateResponse
 from app.services.media_processor import LocalModelLoader
 
 logger = logging.getLogger("openai_service")
 
 # Try to initialize the real OpenAI client
 try:
-    import openai
     from openai import OpenAI
     
     if settings.OPENAI_API_KEY and settings.OPENAI_API_KEY != "sk-placeholder-key":
-        openai_client = OpenAI(api_key=settings.OPENAI_API_KEY)
+        openai_client = OpenAI(api_key=settings.OPENAI_API_KEY, timeout=30)
         logger.info("Real OpenAI client initialized successfully.")
     else:
         openai_client = None
@@ -20,6 +20,20 @@ try:
 except ImportError:
     openai_client = None
     logger.warning("openai package not installed. Real OpenAI calls will be skipped.")
+
+
+def parse_model_output(raw_text: str, platforms: List[str]) -> Dict[str, Any]:
+    """Accept model output only if it has the expected shape for every platform.
+
+    Raises ValueError otherwise, so the caller can fall back to the next engine.
+    """
+    result = AIGenerateResponse.model_validate_json(raw_text).model_dump()
+    missing = [p for p in platforms if not result["captions"].get(p)]
+    if missing:
+        raise ValueError(f"Model returned no caption for: {', '.join(missing)}")
+    result["platforms"] = platforms
+    result["captions"] = {p: result["captions"][p] for p in platforms}
+    return result
 
 
 class OpenAIService:
@@ -43,7 +57,7 @@ class OpenAIService:
             "tone": tone
         }
 
-        logger.info(f"Structured payload prepared for generation: {json.dumps(structured_input)}")
+        logger.info("Generating copy for platforms: %s", ", ".join(platforms))
 
         prompt_instruction = (
             f"You are an expert copywriter. Generate tailored social media posts based on this structured input:\n"
@@ -74,10 +88,7 @@ class OpenAIService:
                     temperature=0.7
                 )
                 raw_text = response["choices"][0]["text"].strip()
-                try:
-                    return json.loads(raw_text)
-                except json.JSONDecodeError:
-                    logger.warning("Local GGUF did not output clean JSON. Falling back to dynamic mock...")
+                return parse_model_output(raw_text, platforms)
             except Exception as e:
                 logger.error(f"Local GGUF model inference failed: {e}.")
 
@@ -94,7 +105,7 @@ class OpenAIService:
                     response_format={"type": "json_object"}
                 )
                 raw_text = completion.choices[0].message.content.strip()
-                return json.loads(raw_text)
+                return parse_model_output(raw_text, platforms)
             except Exception as e:
                 logger.error(f"OpenAI API call failed: {e}")
 
@@ -104,8 +115,9 @@ class OpenAIService:
         captions = {}
         recommended_times = {}
         
-        tags_str = " ".join([f"#{t}" for t in media_analysis.get("tags", [])])
-        summary = media_analysis.get("summary", "")
+        tags = [f"#{t}" for t in media_analysis.get("tags") or []]
+        tags_str = " ".join(tags)
+        summary = media_analysis.get("summary") or ""
         
         for p in platforms:
             clean_platform = p.lower().replace("/x", "")
@@ -114,7 +126,7 @@ class OpenAIService:
                 recommended_times[p] = "Today 6:00 PM"
             elif clean_platform in ["twitter", "x"]:
                 short_cap = caption[:140]
-                captions[p] = f"🚀 {title}: {short_cap}...\n\n{tags_str[:3]}"
+                captions[p] = f"🚀 {title}: {short_cap}...\n\n{' '.join(tags[:3])}"
                 recommended_times[p] = "Tomorrow 10:00 AM"
             elif clean_platform in ["linkedin"]:
                 captions[p] = f"💼 {title}\n\nI'm sharing our latest project update: {caption}\n\nTechnical context: {summary}\n\nWhat are your thoughts?"
@@ -132,7 +144,7 @@ class OpenAIService:
         return {
             "platforms": platforms,
             "captions": captions,
-            "hashtags": [f"#{t}" for t in media_analysis.get("tags", ["automation", "content", "ai"])],
+            "hashtags": tags or ["#automation", "#content", "#ai"],
             "category": "Announcement",
             "recommended_times": recommended_times
         }

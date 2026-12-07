@@ -1,40 +1,92 @@
 {
+  "id": "publishContent01",
   "name": "Publish Content Flow",
   "nodes": [
     {
       "parameters": {
         "httpMethod": "POST",
         "path": "publish",
+        "authentication": "headerAuth",
         "responseMode": "onReceived",
         "options": {}
       },
       "id": "webhook-trigger",
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
-      "typeVersion": 1,
-      "position": [200, 300],
-      "webhookId": "publish-content-webhook-1"
+      "typeVersion": 2,
+      "position": [
+        200,
+        300
+      ],
+      "webhookId": "publish-content-webhook-1",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "backendWebhookSecret",
+          "name": "Backend webhook secret"
+        }
+      }
     },
     {
       "parameters": {
+        "jsCode": "const { post_id, platforms } = $input.first().json.body;\nreturn platforms.map((platform) => ({ json: { post_id, platform } }));"
+      },
+      "id": "split-platforms",
+      "name": "One Item Per Platform",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "POST",
         "url": "http://backend:9000/api/v1/webhooks/publish-result",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ post_id: $json.body ? $json.body.post_id : $json.post_id, platform: ($json.body ? $json.body.platforms : $json.platforms) ? ($json.body ? $json.body.platforms : $json.platforms)[0] : 'instagram', status: 'success', post_url: 'https://example.com/mock-post' }) }}",
+        "jsonBody": "={{ JSON.stringify({ post_id: $json.post_id, platform: $json.platform, status: 'success', post_url: 'https://example.com/mock-post' }) }}",
         "options": {}
       },
       "id": "notify-backend",
-      "name": "Notify Backend",
+      "name": "Report Simulated Result",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [500, 300]
+      "position": [
+        640,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "backendWebhookSecret",
+          "name": "Backend webhook secret"
+        }
+      }
     }
   ],
   "connections": {
     "Webhook": {
       "main": [
-        [{ "node": "Notify Backend", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "One Item Per Platform",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One Item Per Platform": {
+      "main": [
+        [
+          {
+            "node": "Report Simulated Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

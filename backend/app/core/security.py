@@ -1,10 +1,11 @@
+import hmac
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
 import bcrypt
+import jwt
+from fastapi import Depends, Header, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -13,6 +14,10 @@ from app.models.users import User
 
 # OAuth2 scheme for extracting Bearer tokens
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login")
+
+
+# bcrypt cannot hash anything longer than this.
+MAX_PASSWORD_BYTES = 72
 
 
 def hash_password(plain_password: str) -> str:
@@ -24,7 +29,10 @@ def hash_password(plain_password: str) -> str:
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a plaintext password against a bcrypt hash."""
-    return bcrypt.checkpw(plain_password.encode('utf-8'), hashed_password.encode('utf-8'))
+    password = plain_password.encode('utf-8')
+    if len(password) > MAX_PASSWORD_BYTES:
+        return False
+    return bcrypt.checkpw(password, hashed_password.encode('utf-8'))
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
@@ -54,13 +62,27 @@ def get_current_user(
         payload = jwt.decode(
             token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM]
         )
-        user_id: int = payload.get("sub")
-        if user_id is None:
-            raise credentials_exception
-    except JWTError:
+        user_id = int(payload["sub"])
+    except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
         raise credentials_exception
 
     user = db.query(User).filter(User.id == user_id).first()
     if user is None:
         raise credentials_exception
     return user
+
+
+def require_n8n_secret(x_webhook_secret: Optional[str] = Header(default=None)) -> None:
+    """Guard for endpoints that only the n8n automation is meant to call."""
+    if not settings.N8N_SHARED_SECRET:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="N8N_SHARED_SECRET is not configured on the server.",
+        )
+    if not x_webhook_secret or not hmac.compare_digest(
+        x_webhook_secret.encode("utf-8"), settings.N8N_SHARED_SECRET.encode("utf-8")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid webhook secret",
+        )

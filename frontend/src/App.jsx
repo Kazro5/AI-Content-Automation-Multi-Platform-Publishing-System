@@ -7,9 +7,11 @@ import Sidebar from './components/Sidebar';
 import UploadScreen from './pages/Upload';
 import PreviewScreen from './pages/Preview';
 import LogsDashboard from './pages/Logs';
+import { API_URL, errorDetail } from './lib/api';
+import { formatSchedule } from './lib/post';
 
 // Persistent layout for dashboard pages
-function DashboardLayout({ user, onLogout, publishError, onDismissError }) {
+function DashboardLayout({ user, onLogout, publishError, notice, onDismissError }) {
   if (!user) {
     return <Navigate to="/login" replace />;
   }
@@ -27,6 +29,11 @@ function DashboardLayout({ user, onLogout, publishError, onDismissError }) {
             <button onClick={onDismissError} className="text-rose-300 hover:text-white shrink-0">
               <X className="w-4 h-4" />
             </button>
+          </div>
+        )}
+        {notice && (
+          <div className="m-4 p-4 bg-emerald-950/30 border border-emerald-800/50 text-emerald-200 text-sm rounded-xl">
+            {notice}
           </div>
         )}
         <Outlet />
@@ -48,6 +55,7 @@ export default function App() {
 
   const [currentPost, setCurrentPost] = useState(null);
   const [publishError, setPublishError] = useState(null);
+  const [notice, setNotice] = useState(null);
 
   const handleLogin = (userInfo, authToken) => {
     setUser(userInfo);
@@ -71,32 +79,26 @@ export default function App() {
   };
 
   const handleProcessPost = (postDetails) => {
+    setNotice(null);
     setCurrentPost(postDetails);
   };
 
-  const handlePublishPost = async (publishDetails) => {
+  const handlePublishPost = async ({ postId, platform, caption, scheduleAt }) => {
     setPublishError(null);
-    const isImmediate = publishDetails.time === 'Publish Immediately';
-    const isN8n = publishDetails.action === 'n8n_webhook_trigger';
+    setNotice(null);
 
-    if (!isN8n) return;
-
-    if (!publishDetails.postId) {
+    if (!postId) {
       setPublishError("This post was never saved to the server (no post ID), so it can't be sent to automation. Please create it again from Upload.");
       return;
     }
 
+    const target = platform.toLowerCase();
+    const payload = { platforms: [target] };
+    if (caption) payload.captions = { [target]: caption };
+    if (scheduleAt) payload.publish_at = scheduleAt;
+
     try {
-      const endpoint = isImmediate
-        ? `http://localhost:9000/api/v1/posts/${publishDetails.postId}/publish`
-        : `http://localhost:9000/api/v1/posts/${publishDetails.postId}/schedule`;
-
-      const targetPlatform = publishDetails.platform.toLowerCase();
-      const payload = isImmediate
-        ? { platforms: [targetPlatform] }
-        : { platforms: [targetPlatform], publish_at: publishDetails.time };
-
-      const res = await fetch(endpoint, {
+      const res = await fetch(`${API_URL}/posts/${postId}/${scheduleAt ? 'schedule' : 'publish'}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -111,14 +113,9 @@ export default function App() {
       }
 
       if (!res.ok) {
-        let detail = `HTTP ${res.status}`;
-        try {
-          const body = await res.json();
-          detail = body.detail || detail;
-        } catch {
-          // response wasn't JSON, keep the generic detail
-        }
-        setPublishError(`Failed to send this post to automation: ${detail}`);
+        setPublishError(`Failed to send this post to automation: ${await errorDetail(res)}`);
+      } else if (scheduleAt) {
+        setNotice(`${platform} post scheduled for ${formatSchedule(scheduleAt)}. It appears in the logs once it is sent.`);
       }
     } catch (err) {
       setPublishError(`Could not reach the backend: ${err.message}`);
@@ -148,6 +145,7 @@ export default function App() {
               user={user}
               onLogout={handleLogout}
               publishError={publishError}
+              notice={notice}
               onDismissError={() => setPublishError(null)}
             />
           }
@@ -163,7 +161,7 @@ export default function App() {
           />
           <Route
             path="logs"
-            element={<LogsDashboard token={token} />}
+            element={<LogsDashboard token={token} onSessionExpired={handleSessionExpired} />}
           />
         </Route>
 

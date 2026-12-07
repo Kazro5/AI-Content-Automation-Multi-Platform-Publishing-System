@@ -5,9 +5,7 @@ import {
   Layers, 
   Terminal, 
   LogOut, 
-  LayoutDashboard,
-  Brain,
-  Sliders
+  Brain
 } from 'lucide-react';
 
 export default function Sidebar({ user, onLogout }) {

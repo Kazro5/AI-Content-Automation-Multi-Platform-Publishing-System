@@ -1,10 +1,16 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, Field, field_validator, validate_email
 
 from app.db.database import get_db
 from app.models.users import User
-from app.core.security import hash_password, verify_password, create_access_token, get_current_user
+from app.core.security import (
+    MAX_PASSWORD_BYTES,
+    create_access_token,
+    get_current_user,
+    hash_password,
+    verify_password,
+)
 
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -14,9 +20,23 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
 class RegisterRequest(BaseModel):
-    name: str
-    email: str
-    password: str
+    name: str = Field(min_length=1, max_length=255)
+    email: str = Field(max_length=255)
+    password: str = Field(min_length=8)
+
+    @field_validator("email")
+    @classmethod
+    def email_must_be_valid(cls, value: str) -> str:
+        validate_email(value)
+        # Stored as typed, because login matches the address exactly.
+        return value
+
+    @field_validator("password")
+    @classmethod
+    def password_must_fit_bcrypt(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
+            raise ValueError(f"Password must be at most {MAX_PASSWORD_BYTES} bytes")
+        return value
 
 
 class LoginRequest(BaseModel):

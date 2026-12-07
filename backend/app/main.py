@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -5,8 +7,10 @@ from app.core.config import settings
 from app.db.database import engine, Base
 from app.api.routes import auth, posts, webhooks, analytics, logs
 
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
 # Note: We still create tables on startup if they don't exist for ease of dev,
-# though Alembic should ideally handle this in prod.
+# though a migration tool should handle this in production.
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
@@ -41,4 +45,4 @@ def read_root():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host="0.0.0.0", port=9000, reload=True)
+    uvicorn.run("app.main:app", host="0.0.0.0", port=9000, reload=True)

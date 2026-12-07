@@ -1,11 +1,8 @@
-import logging
 import json
-import requests
-from typing import List, Optional
+from typing import List
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
-
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, contains_eager, selectinload
 from app.db.database import get_db
 from app.models.users import User
 from app.models.posts import Post
@@ -22,12 +19,10 @@ from app.schemas.posts import (
     PostUpdate
 )
 from app.schemas.published_posts import PublishedPostDetail
-from app.core.security import get_current_user
-from app.core.config import settings
+from app.core.security import get_current_user, require_n8n_secret
 from app.services.media_processor import MediaProcessor
 from app.services.openai_service import OpenAIService
-
-logger = logging.getLogger(__name__)
+from app.services.publishing import MissingCaption, queue_publish, save_captions
 
 router = APIRouter(prefix="/posts", tags=["Posts"])
 
@@ -39,51 +34,62 @@ def get_posts(db: Session = Depends(get_db), current_user: User = Depends(get_cu
     return posts
 
 
-@router.get("/scheduled/due")
-def get_due_scheduled_posts(db: Session = Depends(get_db)):
-    """Fetch due scheduled posts for n8n cron worker."""
-    now = datetime.now(timezone.utc)
-    due_posts = (
+@router.post("/scheduled/dispatch", dependencies=[Depends(require_n8n_secret)])
+def dispatch_due_scheduled_posts(
+    background_tasks: BackgroundTasks, db: Session = Depends(get_db)
+):
+    """Publish every scheduled post that is due. Called periodically by n8n."""
+    due = (
         db.query(ScheduledPost)
-        .filter(ScheduledPost.status == "pending", ScheduledPost.scheduled_time <= now)
+        .filter(
+            ScheduledPost.status == "pending",
+            ScheduledPost.scheduled_time <= datetime.now(timezone.utc),
+        )
+        .with_for_update(skip_locked=True)
         .all()
     )
-    results = []
-    for sp in due_posts:
-        sp.status = "processing"
-        results.append({
-            "id": sp.id,
-            "post_id": sp.post_id,
-            "platform": sp.platform
-        })
+
+    dispatched, failed = [], []
+    for scheduled in due:
+        try:
+            queue_publish(db, scheduled.post, [scheduled.platform], background_tasks)
+        except MissingCaption as exc:
+            # Record the failure so that it shows up on the Logs page.
+            record = PublishedPost(
+                post_id=scheduled.post_id, platform=scheduled.platform, status="failed"
+            )
+            record.logs.append(PublishingLog(action="scheduled_dispatch", response_message=str(exc)))
+            db.add(record)
+            scheduled.status = "failed"
+            failed.append(scheduled.id)
+        else:
+            scheduled.status = "dispatched"
+            dispatched.append(scheduled.id)
+
     db.commit()
-    return results
+    return {"dispatched": dispatched, "failed": failed}
 
 
 @router.get("/published", response_model=List[PublishedPostDetail])
 def get_published_posts(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """Real publishing status per platform (pending/success/failed) for the Logs dashboard."""
-    rows = (
-        db.query(PublishedPost, Post.title)
+    records = (
+        db.query(PublishedPost)
         .join(Post, PublishedPost.post_id == Post.id)
+        .options(contains_eager(PublishedPost.post), selectinload(PublishedPost.logs))
         .filter(Post.user_id == current_user.id)
-        .order_by(PublishedPost.published_at.desc())
+        .order_by(PublishedPost.published_at.desc(), PublishedPost.id.desc())
         .all()
     )
 
     results = []
-    for pub, title in rows:
-        latest_log = (
-            db.query(PublishingLog)
-            .filter(PublishingLog.published_post_id == pub.id)
-            .order_by(PublishingLog.created_at.desc())
-            .first()
-        )
+    for pub in records:
+        latest_log = max(pub.logs, key=lambda log: (log.created_at, log.id), default=None)
         results.append(
             PublishedPostDetail(
                 id=pub.id,
                 post_id=pub.post_id,
-                title=title,
+                title=pub.post.title,
                 platform=pub.platform,
                 status=pub.status,
                 platform_url=pub.platform_url,
@@ -184,7 +190,7 @@ def generate_ai_content(
     # First, clear existing ones for these platforms
     db.query(AIGeneratedContent).filter(
         AIGeneratedContent.post_id == post.id,
-        AIGeneratedContent.platform.in_(generated_content["platforms"])
+        AIGeneratedContent.platform.in_(list(generated_content["captions"]))
     ).delete(synchronize_session=False)
     
     # Then add the new ones
@@ -202,16 +208,6 @@ def generate_ai_content(
     return generated_content
 
 
-def trigger_n8n_publish(webhook_url: str, payload: dict):
-    """Background task to trigger n8n."""
-    try:
-        logger.info(f"Sending webhook to {webhook_url}")
-        response = requests.post(webhook_url, json=payload, timeout=10)
-        logger.info(f"n8n webhook response: {response.status_code}")
-    except Exception as e:
-        logger.error(f"Failed to trigger n8n webhook: {e}")
-
-
 @router.post("/{post_id}/publish")
 def publish_post(
     post_id: int, 
@@ -224,50 +220,16 @@ def publish_post(
     post = db.query(Post).filter(Post.id == post_id, Post.user_id == current_user.id).first()
     if not post:
         raise HTTPException(status_code=404, detail="Post not found")
-        
-    # Get captions
-    captions = {}
-    ai_contents = db.query(AIGeneratedContent).filter(
-        AIGeneratedContent.post_id == post.id,
-        AIGeneratedContent.platform.in_(publish_data.platforms)
-    ).all()
-    
-    for content in ai_contents:
-        captions[content.platform] = content.generated_caption
-        
-    # Fallback to original caption for platforms missing AI content (manual mode)
-    for platform in publish_data.platforms:
-        if platform not in captions:
-            if post.original_caption:
-                captions[platform] = post.original_caption
-            else:
-                raise HTTPException(status_code=400, detail=f"No AI content or manual caption found for {platform}")
 
-    # Create published post records with 'pending' status
-    for platform in publish_data.platforms:
-        pub_post = PublishedPost(
-            post_id=post.id,
-            platform=platform,
-            status="pending"
-        )
-        db.add(pub_post)
-        
+    if publish_data.captions:
+        save_captions(db, post, publish_data.captions)
+
+    try:
+        queue_publish(db, post, publish_data.platforms, background_tasks)
+    except MissingCaption as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
     db.commit()
-    
-    # Trigger n8n webhook
-    webhook_payload = {
-        "post_id": post.id,
-        "media_url": post.media_url,
-        "platforms": publish_data.platforms,
-        "captions": captions
-    }
-    
-    background_tasks.add_task(
-        trigger_n8n_publish, 
-        settings.N8N_WEBHOOK_URL_PUBLISH, 
-        webhook_payload
-    )
-
     return {"message": "Publishing initiated", "platforms": publish_data.platforms}
 
 
@@ -282,7 +244,10 @@ def schedule_post(
     post = db.query(Post).filter(Post.id == post_id, Post.user_id == current_user.id).first()
     if not post:
         raise HTTPException(status_code=404, detail="Post not found")
-        
+
+    if schedule_data.captions:
+        save_captions(db, post, schedule_data.captions)
+
     for platform in schedule_data.platforms:
         sched = ScheduledPost(
             post_id=post.id,

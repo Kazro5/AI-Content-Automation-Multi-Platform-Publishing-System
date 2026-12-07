@@ -1,4 +1,5 @@
 {
+  "id": "scheduledPublish1",
   "name": "Scheduled Publishing Flow",
   "nodes": [
     {
@@ -13,70 +14,48 @@
         }
       },
       "id": "cron-trigger",
-      "name": "Schedule Trigger",
-      "type": "n8n-nodes-base.cron",
-      "typeVersion": 1,
-      "position": [200, 300]
+      "name": "Every 5 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        300
+      ]
     },
     {
       "parameters": {
-        "method": "GET",
-        "url": "http://backend:9000/api/v1/posts/scheduled/due",
-        "options": {}
-      },
-      "id": "fetch-due-posts",
-      "name": "Fetch Due Posts",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 3,
-      "position": [400, 300]
-    },
-    {
-      "parameters": {
-        "fieldToSplitOut": "body",
-        "options": {}
-      },
-      "id": "split-posts",
-      "name": "Item Lists",
-      "type": "n8n-nodes-base.itemLists",
-      "typeVersion": 1,
-      "position": [600, 300]
-    },
-    {
-      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "POST",
-        "url": "http://backend:9000/api/v1/posts/{{ $json.post_id }}/publish",
-        "sendBody": true,
-        "bodyParameters": {
-          "parameters": [
-            {
-              "name": "platforms",
-              "value": "={{ [$json.platform] }}"
-            }
-          ]
-        },
+        "url": "http://backend:9000/api/v1/posts/scheduled/dispatch",
         "options": {}
       },
-      "id": "trigger-publish",
-      "name": "Trigger Publish",
+      "id": "dispatch-due-posts",
+      "name": "Dispatch Due Posts",
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 3,
-      "position": [800, 300]
+      "typeVersion": 4.2,
+      "position": [
+        420,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "backendWebhookSecret",
+          "name": "Backend webhook secret"
+        }
+      }
     }
   ],
   "connections": {
-    "Schedule Trigger": {
+    "Every 5 Minutes": {
       "main": [
-        [ { "node": "Fetch Due Posts", "type": "main", "index": 0 } ]
-      ]
-    },
-    "Fetch Due Posts": {
-      "main": [
-        [ { "node": "Item Lists", "type": "main", "index": 0 } ]
-      ]
-    },
-    "Item Lists": {
-      "main": [
-        [ { "node": "Trigger Publish", "type": "main", "index": 0 } ]
+        [
+          {
+            "node": "Dispatch Due Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

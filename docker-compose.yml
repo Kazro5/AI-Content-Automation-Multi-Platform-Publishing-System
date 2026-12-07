@@ -1,3 +1,5 @@
+# Local development stack. Copy .env.example to .env before the first start.
+# Ports are bound to 127.0.0.1 so the services are not exposed to your network.
 services:
   # PostgreSQL Database
   postgres:
@@ -7,9 +9,9 @@ services:
     environment:
       POSTGRES_DB: ai_content_db
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres_secret_2024
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./backend/init_db.sql:/docker-entrypoint-initdb.d/init_db.sql
@@ -21,7 +23,7 @@ services:
 
   # n8n Workflow Engine
   n8n:
-    image: n8nio/n8n:latest
+    image: n8nio/n8n:2.29.7
     container_name: ai_content_n8n
     restart: unless-stopped
     environment:
@@ -30,7 +32,7 @@ services:
       - N8N_PORT=5678
       - N8N_PROTOCOL=http
     ports:
-      - "5678:5678"
+      - "127.0.0.1:5678:5678"
     volumes:
       - n8n_data:/home/node/.n8n
       - ./backend/n8n/workflows:/home/node/workflows
@@ -48,12 +50,13 @@ services:
     volumes:
       - ./backend:/app
     environment:
-      - DATABASE_URL=postgresql://postgres:postgres_secret_2024@postgres:5432/ai_content_db
-      - JWT_SECRET_KEY=super-secret-jwt-key-change-in-production-2024
+      - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/ai_content_db
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env (see .env.example)}
+      - N8N_SHARED_SECRET=${N8N_SHARED_SECRET:?Set N8N_SHARED_SECRET in .env (see .env.example)}
       - N8N_WEBHOOK_URL_PUBLISH=http://n8n:5678/webhook/publish
-      - N8N_WEBHOOK_URL_STATUS=http://n8n:5678/webhook/status
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
     ports:
-      - "9000:9000"
+      - "127.0.0.1:9000:9000"
     depends_on:
       postgres:
         condition: service_healthy

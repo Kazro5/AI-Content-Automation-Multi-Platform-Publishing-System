@@ -15,6 +15,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application code
 COPY . .
 
+# Do not run the application as root
+RUN useradd --create-home --shell /usr/sbin/nologin appuser
+ENV PYTHONDONTWRITEBYTECODE=1
+USER appuser
+
 # Expose port
 EXPOSE 9000
 

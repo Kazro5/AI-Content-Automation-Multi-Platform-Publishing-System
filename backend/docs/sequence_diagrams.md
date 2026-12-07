@@ -21,7 +21,7 @@ sequenceDiagram
     Frontend->>Backend: POST /api/v1/posts/{id}/generate
     Backend->>Database: Fetch Post metadata
     Backend->>OpenAIService: generate_copy_for_platforms()
-    Note over OpenAIService: Uses free local generator fallback
+    Note over OpenAIService: Local GGUF model, then OpenAI, then rule-based fallback
     OpenAIService-->>Backend: JSON platform captions
     Backend->>Database: INSERT INTO ai_generated_content
     Backend-->>Frontend: 200 OK (AI Content JSON)
@@ -38,20 +38,21 @@ sequenceDiagram
     participant Social APIs
     participant Database
 
-    Frontend->>Backend: POST /api/v1/posts/{id}/publish
-    Backend->>Database: Fetch AI content
-    Backend->>Database: INSERT INTO published_posts (status='pending')
-    Backend->>n8n Workflow: HTTP POST (Webhook)
+    Frontend->>Backend: POST /api/v1/posts/{id}/publish (reviewed captions)
+    Backend->>Database: Save captions, INSERT published_posts (status='pending')
     Backend-->>Frontend: 200 OK (Publishing Initiated)
+    Backend->>n8n Workflow: HTTP POST webhook (X-Webhook-Secret)
+    alt n8n unreachable or returns an error
+        Backend->>Database: UPDATE published_posts (status='failed') + log
+    end
 
-    Note over n8n Workflow: Split platforms
-    n8n Workflow->>Social APIs: Execute API request
-    Social APIs-->>n8n Workflow: Success (URL/ID)
-    
-    n8n Workflow->>Backend: POST /api/v1/webhooks/publish-result
-    Backend->>Database: UPDATE published_posts (status='success')
+    Note over n8n Workflow: One item per platform
+    n8n Workflow-->>Social APIs: Not implemented yet (simulated success)
+
+    n8n Workflow->>Backend: POST /api/v1/webhooks/publish-result (X-Webhook-Secret)
+    Backend->>Database: UPDATE published_posts (status from n8n)
     Backend->>Database: INSERT INTO publishing_logs
-    Backend->>Database: INSERT INTO analytics (Initialize 0)
+    Backend->>Database: INSERT INTO analytics (on success, all 0)
     Backend-->>n8n Workflow: 200 OK
 ```
 
@@ -59,18 +60,18 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant n8n Cron
+    participant n8n Timer
     participant Backend
-    participant n8n Publish Flow
     participant Database
+    participant n8n Publish Flow
 
-    n8n Cron->>Backend: GET /api/v1/posts/scheduled/due (Every 5 mins)
-    Backend->>Database: SELECT WHERE time <= NOW
-    Backend-->>n8n Cron: Return list of due posts
-    
+    n8n Timer->>Backend: POST /api/v1/posts/scheduled/dispatch (every 5 min, X-Webhook-Secret)
+    Backend->>Database: Lock due scheduled_posts (status='pending', time <= now)
     loop For each due post
-        n8n Cron->>n8n Publish Flow: Trigger Publish Webhook
+        Backend->>Database: INSERT published_posts (pending), scheduled status='dispatched'
     end
+    Backend-->>n8n Timer: {"dispatched": [...], "failed": [...]}
+    Backend->>n8n Publish Flow: Same publish webhook as "publish now"
 ```
 
 ## 4. Analytics Collection
@@ -82,14 +83,13 @@ sequenceDiagram
     participant Social APIs
     participant Database
 
-    n8n Cron->>Backend: GET /api/v1/analytics/collect (Hourly)
+    n8n Cron->>Backend: GET /api/v1/analytics/collect (hourly, X-Webhook-Secret)
     Backend->>Database: Fetch all successful published_posts
     Backend-->>n8n Cron: List of active posts
 
     loop For each post
-        n8n Cron->>Social APIs: Fetch metrics
-        Social APIs-->>n8n Cron: likes, comments, shares
-        n8n Cron->>Backend: PUT /api/v1/webhooks/analytics
+        n8n Cron-->>Social APIs: Not implemented yet (random numbers)
+        n8n Cron->>Backend: PUT /api/v1/webhooks/analytics (X-Webhook-Secret)
         Backend->>Database: UPDATE analytics
     end
 ```
