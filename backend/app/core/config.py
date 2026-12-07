@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 hours
 
+    # Failed logins allowed per email and client address within the window
+    LOGIN_MAX_FAILURES: int = 5
+    LOGIN_WINDOW_SECONDS: int = 900
+
     # n8n
     N8N_WEBHOOK_URL_PUBLISH: str = "http://localhost:5678/webhook/publish"
     # Shared secret n8n sends in the X-Webhook-Secret header. While it is unset,

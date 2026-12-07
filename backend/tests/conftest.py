@@ -7,7 +7,9 @@ _db_file = Path(tempfile.mkdtemp()) / "test.db"
 
 # Set before importing the app, because settings are read at import time.
 # These override anything in a local backend/.env.
-os.environ["DATABASE_URL"] = f"sqlite:///{_db_file.as_posix()}"
+# Set TEST_DATABASE_URL to run against PostgreSQL instead (CI does both).
+# The database is emptied before every test, so never point it at real data.
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{_db_file.as_posix()}"
 os.environ["JWT_SECRET_KEY"] = "test-only-jwt-key-not-used-anywhere-else"
 os.environ["N8N_SHARED_SECRET"] = "test-only-webhook-secret"
 os.environ["N8N_WEBHOOK_URL_PUBLISH"] = "http://n8n.invalid/webhook/publish"
@@ -17,6 +19,7 @@ import pytest  # noqa: E402
 import requests  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
+from app.core.security import login_limiter  # noqa: E402
 from app.db.database import Base, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services import publishing  # noqa: E402
@@ -26,6 +29,7 @@ from app.services import publishing  # noqa: E402
 def fresh_database():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
+    login_limiter.reset()
     yield
 
 

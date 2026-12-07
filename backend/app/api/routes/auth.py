@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, ConfigDict, Field, field_validator, validate_email
 
@@ -6,9 +6,11 @@ from app.db.database import get_db
 from app.models.users import User
 from app.core.security import (
     MAX_PASSWORD_BYTES,
+    burn_password_check,
     create_access_token,
     get_current_user,
     hash_password,
+    login_limiter,
     verify_password,
 )
 
@@ -94,16 +96,30 @@ def register(data: RegisterRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(data: LoginRequest, db: Session = Depends(get_db)):
+def login(data: LoginRequest, request: Request, db: Session = Depends(get_db)):
     """Authenticate user credentials and return a JWT token."""
+    client = request.client.host if request.client else "unknown"
+    limiter_key = (client, data.email.strip().lower())
+    retry_after = login_limiter.retry_after(limiter_key)
+    if retry_after:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed login attempts. Try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
     user = db.query(User).filter(User.email == data.email).first()
+    if user is None:
+        burn_password_check()
     if not user or not verify_password(data.password, user.password_hash):
+        login_limiter.record_failure(limiter_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    login_limiter.reset(limiter_key)
     token = create_access_token(data={"sub": str(user.id)})
 
     return TokenResponse(

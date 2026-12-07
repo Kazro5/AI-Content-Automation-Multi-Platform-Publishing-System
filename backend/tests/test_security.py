@@ -98,3 +98,57 @@ def test_media_url_is_never_used_as_a_filesystem_path(client, user, tmp_path):
     )
     assert response.status_code == 200
     assert list(tmp_path.iterdir()) == []
+
+
+def _login(client, password, email="owner@example.com"):
+    return client.post("/api/v1/auth/login", json={"email": email, "password": password})
+
+
+def test_repeated_failed_logins_are_throttled(client, user):
+    for _ in range(5):
+        assert _login(client, "wrong-password").status_code == 401
+
+    blocked = _login(client, "correct-horse")
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) > 0
+    # Other accounts are not affected.
+    assert _login(client, "x", email="someone@example.com").status_code == 401
+
+
+def test_successful_login_clears_earlier_failures(client, user):
+    for _ in range(4):
+        _login(client, "wrong-password")
+    assert _login(client, "correct-horse").status_code == 200
+    for _ in range(4):
+        assert _login(client, "wrong-password").status_code == 401
+
+
+def test_unknown_email_still_runs_a_password_check(client, monkeypatch):
+    # Without this, a missing account answers measurably faster than a wrong password.
+    from app.api.routes import auth
+
+    calls = []
+    real_check = auth.verify_password
+    monkeypatch.setattr(auth, "verify_password", lambda *a: calls.append(1) or real_check(*a))
+    monkeypatch.setattr(
+        "app.core.security.verify_password", lambda *a: calls.append(1) or real_check(*a)
+    )
+
+    assert _login(client, "anything", email="nobody@example.com").status_code == 401
+    assert calls
+
+
+def test_expired_login_failures_are_forgotten(monkeypatch):
+    from app.core import security
+
+    clock = [1000.0]
+    monkeypatch.setattr(security.time, "monotonic", lambda: clock[0])
+    limiter = security.LoginRateLimiter()
+    limiter.SWEEP_THRESHOLD = 3
+    for i in range(3):
+        limiter.record_failure(("ip", f"user{i}@example.com"))
+
+    clock[0] += security.settings.LOGIN_WINDOW_SECONDS + 1
+    limiter.record_failure(("ip", "new@example.com"))
+
+    assert list(limiter._failures) == [("ip", "new@example.com")]

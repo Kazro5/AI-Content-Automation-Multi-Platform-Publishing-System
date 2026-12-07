@@ -182,7 +182,7 @@ def generate_ai_content(
         title=generate_data.title,
         caption=generate_data.caption,
         media_analysis=media_analysis,
-        platforms=generate_data.platforms or ["instagram", "twitter", "linkedin", "tiktok"],
+        platforms=generate_data.platforms or ["instagram", "twitter/x", "linkedin", "tiktok"],
         tone=generate_data.tone
     )
     

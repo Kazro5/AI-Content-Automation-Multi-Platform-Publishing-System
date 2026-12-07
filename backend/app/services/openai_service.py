@@ -3,6 +3,7 @@ import logging
 from typing import List, Dict, Any
 from app.core.config import settings
 from app.schemas.posts import AIGenerateResponse
+from app.services.platforms import fit, fit_caption, get_platform
 from app.services.media_processor import LocalModelLoader
 
 logger = logging.getLogger("openai_service")
@@ -32,7 +33,8 @@ def parse_model_output(raw_text: str, platforms: List[str]) -> Dict[str, Any]:
     if missing:
         raise ValueError(f"Model returned no caption for: {', '.join(missing)}")
     result["platforms"] = platforms
-    result["captions"] = {p: result["captions"][p] for p in platforms}
+    # Models do not reliably respect length limits, so enforce them here.
+    result["captions"] = {p: fit(result["captions"][p], get_platform(p).max_length) for p in platforms}
     return result
 
 
@@ -114,32 +116,15 @@ class OpenAIService:
         
         captions = {}
         recommended_times = {}
-        
+
         tags = [f"#{t}" for t in media_analysis.get("tags") or []]
-        tags_str = " ".join(tags)
         summary = media_analysis.get("summary") or ""
-        
-        for p in platforms:
-            clean_platform = p.lower().replace("/x", "")
-            if clean_platform in ["instagram", "insta"]:
-                captions[p] = f"✨ {title} ✨\n\n{caption}\n\n{summary}\n\n{tags_str}"
-                recommended_times[p] = "Today 6:00 PM"
-            elif clean_platform in ["twitter", "x"]:
-                short_cap = caption[:140]
-                captions[p] = f"🚀 {title}: {short_cap}...\n\n{' '.join(tags[:3])}"
-                recommended_times[p] = "Tomorrow 10:00 AM"
-            elif clean_platform in ["linkedin"]:
-                captions[p] = f"💼 {title}\n\nI'm sharing our latest project update: {caption}\n\nTechnical context: {summary}\n\nWhat are your thoughts?"
-                recommended_times[p] = "Tomorrow 8:30 AM"
-            elif clean_platform in ["tiktok"]:
-                captions[p] = f"🔥 {title}! {caption} 💥 #fyp #viral {tags_str}"
-                recommended_times[p] = "Today 8:00 PM"
-            elif clean_platform in ["facebook", "fb"]:
-                captions[p] = f"📣 Update: {title}\n\n{caption}\n\nCheck it out! {tags_str}"
-                recommended_times[p] = "Today 4:00 PM"
-            else:
-                captions[p] = f"New update: {title} - {caption}"
-                recommended_times[p] = "Today 12:00 PM"
+
+        for name in platforms:
+            platform = get_platform(name)
+            body = platform.template(title, caption, summary, [])
+            captions[name] = fit_caption(platform, body, tags)
+            recommended_times[name] = platform.recommended_time
 
         return {
             "platforms": platforms,

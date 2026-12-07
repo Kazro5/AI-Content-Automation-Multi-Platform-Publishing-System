@@ -3,14 +3,12 @@ from typing import Annotated, Dict, List, Literal, Optional
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
 
-SUPPORTED_PLATFORMS = ("instagram", "tiktok", "twitter/x", "twitter", "x", "linkedin", "facebook")
+from app.services.platforms import get_platform
 
 
 def _normalise_platform(value: str) -> str:
-    value = value.strip().lower()
-    if value not in SUPPORTED_PLATFORMS:
-        raise ValueError(f"Unsupported platform. Use one of: {', '.join(SUPPORTED_PLATFORMS)}")
-    return value
+    """Accept any case or alias ("X", "twitter") and return the canonical name."""
+    return get_platform(value).name
 
 
 Platform = Annotated[str, AfterValidator(_normalise_platform)]
