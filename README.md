@@ -1,5 +1,8 @@
 # AI Content Automation & Multi-Platform Publishing System
 
+[![CI](https://github.com/Kazro5/AI-Content-Automation-Multi-Platform-Publishing-System/actions/workflows/ci.yml/badge.svg)](https://github.com/Kazro5/AI-Content-Automation-Multi-Platform-Publishing-System/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Write a post once, get a version adapted to each social network, and send it through an
 n8n automation workflow. The project has a FastAPI backend, a React dashboard and three n8n
 workflows, and runs locally with Docker Compose.
@@ -60,6 +63,26 @@ More detail: [sequence diagrams](backend/docs/sequence_diagrams.md) and
 | Frontend | React 19, React Router 7, Vite 8, Tailwind CSS 4, lucide-react |
 | Tooling | Docker Compose, pytest, Ruff, Oxlint, GitHub Actions |
 
+## Project layout
+
+```text
+backend/
+  app/
+    api/routes/      HTTP endpoints (auth, posts, webhooks, logs, analytics)
+    core/            settings and security (JWT, n8n secret)
+    models/          SQLAlchemy tables
+    schemas/         request and response validation (Pydantic)
+    services/        caption generation, media analysis (simulated), publishing
+  n8n/workflows/     the three n8n workflows, ready to import
+  tests/             pytest suite (no services needed)
+  docs/              API reference, sequence diagrams, deployment notes
+  init_db.sql        database schema, applied on first start
+frontend/
+  src/pages/         Login, Signup, Upload, Preview, Logs
+  src/lib/           API helper and caption/schedule logic (tested in tests/)
+docker-compose.yml   PostgreSQL, n8n and the backend for local development
+```
+
 ## Requirements
 
 - Docker with Docker Compose v2
@@ -71,7 +94,7 @@ More detail: [sequence diagrams](backend/docs/sequence_diagrams.md) and
 ### 1. Configure
 
 ```bash
-cp .env.example .env
+cp .env.example .env              # Windows PowerShell: Copy-Item .env.example .env
 ```
 
 Fill in `.env`. Generate each secret with:
@@ -162,9 +185,10 @@ The backend tests use a temporary SQLite database and a fake n8n, so no services
 ```bash
 cd backend
 python -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt   # Windows: .venv\Scripts\pip
-.venv/bin/ruff check .
-.venv/bin/python -m pytest
+source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+ruff check .
+python -m pytest
 ```
 
 ```bash

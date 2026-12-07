@@ -5,6 +5,24 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- MIT License.
+- Project layout and Windows commands in the README; CI and licence badges.
+- `.gitattributes` so text files keep LF line endings on every OS.
+
+### Changed
+
+- CORS no longer allows credentials; the dashboard authenticates with a bearer header.
+- Pydantic models use `model_config`, removing deprecation warnings.
+
+### Removed
+
+- The two internship progress reports (`.docx`), which were not project documentation
+  and contained personal data.
+
+## 2026-12-07
+
 ### Security
 
 - Removed the hardcoded database password and JWT key; they must now be set in `.env`
