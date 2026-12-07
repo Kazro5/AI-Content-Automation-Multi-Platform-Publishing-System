@@ -25,7 +25,8 @@ The following are known and documented in the README; reports about them are sti
 welcome if you have a concrete improvement:
 
 - the JWT is stored in the browser's `localStorage`;
-- there is no rate limiting on login;
+- login throttling is in memory, per process, and keyed by client address (all clients
+  behind one proxy share an address);
 - the Docker Compose setup is meant for local development (HTTP, development server).
 
 Secrets that were committed in early versions of the repository (the default database

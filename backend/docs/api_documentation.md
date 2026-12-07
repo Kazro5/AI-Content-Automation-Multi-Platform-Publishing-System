@@ -35,7 +35,10 @@ Register a new user account. `email` must be a valid address, `password` 8 to 72
   ```
 
 ### `POST /auth/login`
-Authenticate a user and retrieve a JWT.
+Authenticate a user and retrieve a JWT. After 5 failed attempts for the same email from
+the same address within 15 minutes, further attempts return **429** with a `Retry-After`
+header (seconds). The limits are set by `LOGIN_MAX_FAILURES` and `LOGIN_WINDOW_SECONDS`
+and kept in memory, per backend process.
 - **Request Body:**
   ```json
   {
@@ -93,9 +96,11 @@ is stored as given; no file is read. Media analysis is simulated.
   ```
 
 ### `POST /posts/{id}/generate`
-Generate a caption per platform. Supported platforms: `instagram`, `tiktok`, `twitter/x`
-(also `twitter`, `x`), `linkedin`, `facebook`. Names are case-insensitive and returned in
-lower case.
+Generate a caption per platform. Supported platforms: `instagram` (alias `insta`),
+`tiktok`, `twitter/x` (aliases `twitter`, `x`), `linkedin`, `facebook` (alias `fb`). Names
+are case-insensitive; aliases are converted to the canonical name in every response and
+in the database. Captions are shortened to each platform's limit (for example 280
+characters for X, 2,200 for Instagram, 3,000 for LinkedIn).
 - **Request Body:**
   ```json
   {
@@ -202,7 +207,8 @@ must start with `http://` or `https://`. Returns 404 if the post does not exist.
   ```
 
 ### `PUT /webhooks/analytics`
-Update the metrics of a published post. All counts must be 0 or more.
+Update the metrics of a published post. All counts must be 0 or more. Returns 404 if the
+post has no analytics record (it was not published successfully).
 - **Request Body:**
   ```json
   {"published_post_id": 7, "likes": 12, "comments": 3, "shares": 1, "views": 240}

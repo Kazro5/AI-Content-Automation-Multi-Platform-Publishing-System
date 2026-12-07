@@ -5,8 +5,33 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Failed logins are throttled: after 5 failures for one email and client address within
+  15 minutes, login returns 429 with `Retry-After`. Configurable with
+  `LOGIN_MAX_FAILURES` and `LOGIN_WINDOW_SECONDS`.
+- Unknown emails no longer answer faster than wrong passwords.
+
+### Fixed
+
+- X captions could exceed 280 characters when the title was long. Every platform now
+  has a length limit that is enforced on all generated captions, including model output.
+- `twitter`, `x` and `twitter/x` are now one platform; previously captions generated
+  under one name were not found when publishing under another. Existing rows stored as
+  `twitter` or `x` are not converted.
+- The analytics webhook returns 404 instead of 200 when the post has no analytics record.
+
+### Performance
+
+- The Logs page refreshes every 4 seconds only while a result is pending, every 30
+  seconds otherwise, and not while the tab is hidden.
+
 ### Added
 
+- Platform registry (`backend/app/services/platforms.py`) and a developer guide with
+  worked examples (adding a platform, connecting a real API, adding an engine).
+- CI runs the backend tests on PostgreSQL too, and checks that `init_db.sql` matches the
+  models. Dependabot opens dependency update PRs.
 - MIT License.
 - Project layout and Windows commands in the README; CI and licence badges.
 - `.gitattributes` so text files keep LF line endings on every OS.

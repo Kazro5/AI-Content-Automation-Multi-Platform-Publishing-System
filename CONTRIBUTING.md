@@ -24,9 +24,21 @@ Remove secrets, tokens and personal data from logs before posting them.
 ## Suggesting features
 
 Open an issue using the **Feature request** template. Describe the problem first, then
-the solution you have in mind. Connecting a real social network API and real media
-analysis are the most useful areas right now (see
-[Known limitations](README.md#known-limitations)).
+the solution you have in mind.
+
+## Where to start
+
+The [developer guide](backend/docs/developer_guide.md) explains how a post flows through
+the code and walks through common changes. Good places to contribute:
+
+- **Smaller tasks:** add a platform to the registry (the guide has a worked example),
+  improve an error message, add a test for an untested path, or fix a documentation gap
+  you ran into while setting up.
+- **Larger tasks:** connect a real platform API in the n8n publish workflow, real file
+  upload, real media analysis, database migrations, or publishing several platforms at
+  once from the review screen. Please open an issue first to agree on the approach.
+
+See also [Known limitations](README.md#known-limitations).
 
 ## Development setup
 

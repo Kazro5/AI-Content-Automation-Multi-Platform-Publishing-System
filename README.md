@@ -50,7 +50,8 @@ flowchart LR
 | Scheduled Publishing Flow | Every 5 minutes | Asks the backend to publish every scheduled post that is due. |
 | Analytics Collector Flow | Every hour | Sends metrics for published posts (currently random numbers). |
 
-More detail: [sequence diagrams](backend/docs/sequence_diagrams.md) and
+More detail: [developer guide](backend/docs/developer_guide.md),
+[sequence diagrams](backend/docs/sequence_diagrams.md) and
 [API reference](backend/docs/api_documentation.md).
 
 ## Tech stack
@@ -181,6 +182,8 @@ curl -X POST localhost:9000/api/v1/posts/1/schedule \
 ## Testing
 
 The backend tests use a temporary SQLite database and a fake n8n, so no services are needed.
+CI also runs them against PostgreSQL; see the
+[developer guide](backend/docs/developer_guide.md#testing) to do that locally.
 
 ```bash
 cd backend
@@ -215,7 +218,9 @@ mounts the source code. Notes for running it elsewhere are in
   it before exposing it.
 - The JWT is stored in the browser's `localStorage`, which any script injected into the
   page could read.
-- There is no rate limiting on login yet.
+- Failed logins are throttled per email and client address (5 per 15 minutes by
+  default). The counter is kept in memory, so it is per backend process and resets on
+  restart; behind a reverse proxy every client shares the proxy's address.
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
