@@ -10,7 +10,7 @@ acceptable, in this repository or in any space connected to it.
 ## Reporting
 
 If you experience or witness unacceptable behaviour, contact the maintainer privately at
-**[maintainer contact to be added]**. Reports are handled confidentially. Do not report
+**fadhel.mohammed@esprit.tn**. Reports are handled confidentially. Do not report
 conduct issues in public issues.
 
 The maintainer may remove, edit or reject comments, commits, issues and other

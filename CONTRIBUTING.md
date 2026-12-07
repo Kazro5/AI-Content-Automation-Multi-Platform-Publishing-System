@@ -3,9 +3,10 @@
 Thanks for your interest in the project. Bug reports, fixes, documentation and tests are
 all welcome.
 
-> **Licence note:** the repository has no open-source licence yet (see the
-> [README](README.md#licence)). Please open an issue before starting large changes, since
-> the terms under which contributions are accepted have not been set.
+The project is licensed under the [MIT License](LICENSE). By submitting a contribution,
+you agree that it is licensed under the same terms. Only submit code you wrote yourself or
+that is available under a licence compatible with MIT, and say where any copied code
+comes from.
 
 By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
@@ -35,9 +36,12 @@ work you only need Python 3.12; the tests do not need Docker:
 ```bash
 cd backend
 python -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt   # Windows: .venv\Scripts\pip
-.venv/bin/python -m pytest
+source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+python -m pytest
 ```
+
+Open an issue before starting a large change, so the approach can be agreed first.
 
 For the dashboard: `cd frontend && npm ci && npm run dev`.
 

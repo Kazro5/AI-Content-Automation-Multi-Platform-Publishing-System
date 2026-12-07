@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, Field, field_validator, validate_email
+from pydantic import BaseModel, ConfigDict, Field, field_validator, validate_email
 
 from app.db.database import get_db
 from app.models.users import User
@@ -56,8 +56,7 @@ class UserProfile(BaseModel):
     email: str
     role: str
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # --- Endpoints ---

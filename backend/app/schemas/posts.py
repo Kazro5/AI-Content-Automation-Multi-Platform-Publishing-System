@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Annotated, Dict, List, Literal, Optional
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, Field
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
 
 SUPPORTED_PLATFORMS = ("instagram", "tiktok", "twitter/x", "twitter", "x", "linkedin", "facebook")
 
@@ -68,8 +68,7 @@ class PostResponse(PostBase):
     transcript: Optional[str] = None
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class PostPublish(BaseModel):
