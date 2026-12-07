@@ -19,7 +19,8 @@ what to change before running the stack anywhere other than your own machine.
 
 ## Upgrading an existing installation
 
-Version 0.2.0 removed the default secrets from `docker-compose.yml`:
+The changes listed under "Unreleased" in the [changelog](../../CHANGELOG.md) remove the
+default secrets from `docker-compose.yml`:
 
 1. Create `.env` from `.env.example`. `POSTGRES_PASSWORD` must match the password the
    existing database volume was created with; PostgreSQL ignores the variable once the
