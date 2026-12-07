@@ -73,10 +73,18 @@ export default function LogsDashboard({ token, onSessionExpired }) {
 
   useEffect(() => {
     fetchLogs();
-    // Poll while any entry is still pending, so success/failed shows up automatically once n8n calls back.
-    const interval = setInterval(fetchLogs, 4000);
-    return () => clearInterval(interval);
   }, [fetchLogs]);
+
+  // Poll quickly while a result is pending (so success/failed appears once n8n
+  // calls back), slowly otherwise (to pick up scheduled posts), and not at all
+  // while the tab is hidden.
+  const hasPending = logs.some((log) => log.status === 'pending');
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') fetchLogs();
+    }, hasPending ? 4000 : 30000);
+    return () => clearInterval(interval);
+  }, [hasPending, fetchLogs]);
 
   const filteredLogs = logs.filter((log) => {
     const title = log.title || '';
